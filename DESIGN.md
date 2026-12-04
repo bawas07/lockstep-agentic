@@ -1,0 +1,593 @@
+# Gateflow design
+
+Status: draft, for owner review. No skills or code exist yet.
+
+Gateflow (**Gated Issue Flow**) is a workflow for building software with coding
+agents. The human directs and approves; the agent plans, builds, reviews,
+verifies and deploys one issue at a time, and stops at every gate for the
+human's explicit approval.
+
+It combines three sources:
+
+| Source | What Gateflow takes from it |
+|---|---|
+| [HDAE](https://github.com/gmkurtzer/hdae) | Human owns intent and acceptance; discovery interview; acceptance criteria mapped to verification; coverage check; "found a defect, propose new work"; convergence rules; durable checkpoint and reload after compaction; milestone retrospective; status vocabulary |
+| [vflow](https://github.com/dvictor357/vflow) | Risk tiers; blueprint before code; independent artifacts-only reviewer at least as strong as the builder; fix-loop cap; QA with real output; deploy checklist (staging first, rollback plan, post-deploy check); per-task retro where a repeated lesson becomes a real check; enforcement through hooks |
+| The author's own flow | Long-running discussion sessions that are later split into issues; issue tracker as the unit of work; plan → build → review → browser/e2e check → MR → merge → next issue; defects become new issues for the right component; explicit approval for every delivery action; knowledge written to a wiki |
+
+Gateflow is meant to be general. Nothing in it assumes a specific tracker,
+language, framework, repository layout or deploy target. Projects describe
+those through `gateflow-init`.
+
+---
+
+## 1. Principles
+
+1. **The human approves; the agent proposes.** Every consequential action is
+   proposed as one clear next step and waits for an explicit yes.
+2. **Approval is never standing.** A yes covers exactly one action. The next
+   action is a new proposal. There is no batch or delegated approval.
+3. **Issues are the unit of work.** Every piece of work maps to one issue in the
+   project's tracker, written in a fixed shape with acceptance checks.
+4. **Prove by running.** A claim names the command that ran after the last edit
+   and its real output. "It should work" is not evidence.
+5. **Independent review.** The reviewer is a fresh agent that sees only
+   artifacts (issue, plan, diff, checks), never the conversation.
+6. **State lives in files, not in chat.** Anything needed to resume is written
+   down at every stage change, so compaction or a new session loses nothing.
+7. **Scale the depth, never skip the step.** Risk tier decides how deep each
+   step goes. A one-line fix still gets a plan, a review and verification.
+8. **Lessons become checks.** A lesson seen twice turns into a test, lint rule,
+   hook or skill rule, with the human's approval.
+9. **Smallest change that fully solves the issue.** Follow the repository's own
+   conventions.
+
+## 2. Roles
+
+- **Owner**: the human. Owns intent, architecture, priorities, acceptance, and
+  every approval.
+- **Builder**: the agent doing the work in the main session.
+- **Reviewer**: a separate fresh agent, artifacts only, read-only.
+
+---
+
+## 3. Lifecycle
+
+```mermaid
+flowchart TD
+    A([New project]) --> INIT["gateflow-init<br/>detect repo, ask: components,<br/>tracker, checks, delivery, deploy, tools"]
+    INIT -->|owner approves config| CFG[(".gateflow/<br/>config · STATUS · DECISIONS · LESSONS")]
+
+    CFG --> S([Session start / resume])
+    S --> RES["gateflow-resume<br/>reload skills + config + STATUS"]
+    RES --> Q{"Owner message:<br/>question or work?"}
+
+    Q -->|question / discussion| D["Discuss<br/>answer from evidence, no edits"]
+    D --> CAP["gateflow-capture<br/>decisions → DECISIONS.md<br/>open questions → STATUS.md"]
+    CAP --> Q
+
+    Q -->|split this into work| SPLIT["gateflow-split<br/>draft issues: goal, scope, non-goals,<br/>acceptance checks, component"]
+    SPLIT --> APS{{"✋ approve each issue"}}
+    APS --> TRK[("Tracker<br/>git host / third party / local folder")]
+
+    Q -->|next issue / work on #N| LOOP[["Issue loop (section 4)"]]
+    TRK --> LOOP
+    LOOP --> MORE{"Queue empty or<br/>milestone reached?"}
+    MORE -->|no| Q
+    MORE -->|yes| MRETRO["Milestone retro"]
+    MRETRO --> Q
+```
+
+## 4. Issue loop
+
+```mermaid
+flowchart TD
+    I([Pick issue]) --> T["Intake<br/>read issue + code, assign risk tier"]
+    T --> P["Plan<br/>outcome, scope, non-goals,<br/>acceptance checks, verification"]
+    P --> AP1{{"✋ approve plan"}}
+    AP1 -->|change| P
+    AP1 -->|yes| B["Build<br/>implement → run → observe → fix"]
+
+    B --> FL{"Checks pass?"}
+    FL -->|no, max 3 loops| B
+    FL -->|still failing after 3| STOP["Stop and report"]
+    STOP --> AP0{{"✋ owner decides"}}
+
+    FL -->|yes| R["Review<br/>fresh subagent, artifacts only<br/>→ must-fix / should-fix"]
+    R --> RF{"Must-fix?"}
+    RF -->|yes| B
+    RF -->|no| V["Verify<br/>component checks, real output"]
+    V -->|fail| B
+
+    V -->|pass| FOUND{"Found unrelated defect?"}
+    FOUND -->|yes| NEWI["Draft new issue + component"]
+    NEWI --> AP2{{"✋ create issue?"}}
+    AP2 --> DEP
+    FOUND -->|no| DEP
+
+    DEP["Deploy: checklist<br/>reviewed + committed, clean tree,<br/>review + QA attached, rollback plan"]
+    DEP --> AP3{{"✋ commit?"}} --> AP4{{"✋ push + MR/PR?"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
+    AP5 --> ENV{"Deploy target configured<br/>or owner asked to ship?"}
+    ENV -->|no| AP6
+    ENV -->|yes| STG["Staging / preview first"]
+    STG --> AP8{{"✋ deploy to production?"}}
+    AP8 --> POST["Post-deploy check<br/>smoke, logs, key metric"]
+    POST -->|broken| RB{{"✋ roll back first, then diagnose"}}
+    RB --> B
+    POST -->|ok| AP6{{"✋ close issue / delete branch?"}}
+
+    AP6 --> RT{"Retro trigger?"}
+    RT -->|yes| RETRO["Issue retro → LESSONS.md"]
+    RETRO --> KN
+    RT -->|no| KN["Knowledge sink (optional)"]
+    KN --> DONE([Next issue])
+```
+
+### 4.1 Intake
+
+- Decide whether the message is a **question** (answer from evidence, no
+  edits) or **work** (enter the loop).
+- Read the issue, the code it touches, repository instructions and the newest
+  similar change.
+- Assign a **risk tier**:
+
+| Tier | Definition | Plan | Review |
+|---|---|---|---|
+| T1 | ≤ `limits.t1_max_changed_lines` (default 50) changed lines, one component, nothing in the T2 list | Short plan in chat, with plan critique | One reviewer, general lens |
+| T2 | Auth, money, data loss, migrations, external calls, concurrency, public API, deploy/CI files, or more than the T1 limit | Plan written into the issue, with plan critique | One reviewer with risk checklists (security, edge cases, concurrency, data, API surface) |
+| T3 | Cross-cutting, hard to reverse, or two defensible designs | Plan in the issue, plan critique, design choices put to the owner | Two independent reviewers; findings must be reproduced by a run |
+
+- If the real touch points turn out to be more than twice what was probed,
+  stop and tell the owner before continuing.
+
+### 4.2 Plan
+
+The plan always states: outcome, work, scope, non-goals, acceptance checks
+(each mapped to a command or reproducible procedure with expected result),
+verification, risks, rollback, and the stopping point. Its depth follows the
+tier. For every tier, T1 included, a fresh critic subagent reviews the plan
+(artifacts only) before it goes to the owner; the critique is shorter for T1. Real design forks go to the owner as a short list
+with a recommendation.
+
+**✋ The owner approves the plan.** A later change to scope, approach,
+dependencies or API contract goes back to the owner.
+
+### 4.3 Build
+
+The inner loop is `implement → run → observe → diagnose → revise → verify`.
+
+Convergence rules:
+
+- Never repeat an unchanged attempt. Every retry changes a hypothesis, input,
+  implementation, environment or diagnostic, and says why.
+- **Fix-loop cap** (`limits.max_fix_loops`, default 3). Loop 1: fix normally.
+  Loop 2: write down what was tried, re-read the original error, change method.
+  Loop 3: only with new evidence. Then stop and report what failed, what was
+  tried, the remaining options and a recommendation.
+- Also stop when a decision, credential, permission or dependency is missing,
+  or when the remaining options would widen scope. Difficulty alone is not a
+  reason to stop.
+- New behaviour gets tests. A bug fix gets a failing test first.
+
+### 4.4 Review
+
+- A **fresh subagent**: not a fork, not a continuation of an earlier reviewer.
+- **Artifacts only**: issue, approved plan, diff or commit range, acceptance
+  commands, tier, output path. No conversation, no builder explanation.
+- **Read-only**: may read, search and run read-only and acceptance commands.
+  Never edits, commits, pushes or contacts anyone.
+- **Strength**: at least as strong as the builder in both model and effort,
+  stronger in at least one, effort at least high, never a fast or flash model.
+  Ranking is set in config (see 6.6) so it works across providers.
+- Output: findings with `file:line`, a concrete scenario, a suggested fix and a
+  bucket: **must-fix** or **should-fix**. Each finding is verified against the
+  real file before the builder acts on it.
+- Must-fix findings go back to Build and count toward the fix-loop cap. A
+  should-fix finding is fixed or explicitly accepted by the owner.
+
+### 4.5 Verify
+
+Run the **component's configured checks** with real output: build, lint or
+typecheck, tests, and where configured e2e and browser checks. Exercise the
+real behaviour once (run the CLI, walk the UI flow, call the API, read back the
+written data). Report tested versus untested, bad news first. Anything that
+could not be run is reported as **not run**, never as passed.
+
+### 4.6 Defects found along the way
+
+An out-of-scope defect is never fixed silently. Record the reproduction,
+impact and which **component** it belongs to, then draft a new issue (or
+propose splitting a large one). **✋ The owner approves creating it.** If it
+blocks the current issue, the current issue is marked blocked, not passed.
+
+### 4.7 Deploy
+
+Modelled on `vflow-deploy`. The checklist is shown to the owner first:
+
+- [ ] Only reviewed, committed code; working tree clean and equal to what was reviewed.
+- [ ] Review result and verification report attached.
+- [ ] Rollback plan in one line: exact command, what it undoes, how long.
+- [ ] Data changes go expand → migrate → contract across separate releases;
+      backfills are idempotent with a dry run. Agents never run migrations
+      against shared or production stores.
+- [ ] Staging or preview first, with its URL or output shown.
+- [ ] Post-deploy check defined: smoke test against the real target, logs, one key metric.
+
+Then, each as a separate approval: **✋ commit**, **✋ push + open MR/PR**,
+pipeline, **✋ merge**, and only when a deploy target is configured or the
+owner asks to ship: staging, **✋ production deploy**, post-deploy check. If it
+is broken: **✋ roll back or switch the flag off first**, then diagnose.
+Finally **✋ close the issue / delete the branch**.
+
+### 4.8 Retro
+
+Two levels.
+
+**Issue retro** runs only when triggered: a defect escaped review or tests, the
+owner corrected the agent, or the owner asks ("why didn't we catch it
+earlier?"). At most three lessons: what surprised us, what a check caught,
+what a check missed. Written to `LESSONS.md`.
+
+**Milestone retro** runs when the queue or a milestone is done: how direction,
+evidence and iteration shaped the outcome, and what to change in the process.
+
+**Lessons become checks.** When a lesson repeats, the agent proposes a concrete
+check (test, lint rule, hook, config change or skill rule). **✋ The owner
+approves** before it is added.
+
+**When the owner corrects the agent**: fix the instance, search everything
+produced so far for the same mistake, report what was found, apply the rule for
+the rest of the session.
+
+### 4.9 Knowledge sink (optional)
+
+If configured (for example an existing wiki or `docs/`), record what was
+learned that the codebase does not already say. Skipped when none is set.
+
+### 4.10 Status vocabulary
+
+- **Passed**: every required check ran and succeeded.
+- **Failed**: at least one required check ran and failed.
+- **Blocked**: a missing decision, permission or dependency prevents progress.
+- **Partial**: useful progress, but the issue is still open.
+- **Not run**: verification has not happened.
+- **Done**: passed, delivered and closed with the owner's approval.
+
+Time spent, code volume or near-success never makes an issue done.
+
+---
+
+## 5. Discussion, capture and split
+
+The owner often works in one long session: talk first, decide, then split into
+work.
+
+- **Capture** (`gateflow-capture`): whenever something is decided, append it to
+  `DECISIONS.md` (date, decision, rejected alternatives, why). Open questions go
+  to `STATUS.md`. The agent captures automatically at natural points and when
+  the owner says "capture".
+- **Split** (`gateflow-split`): turn the discussion into issues. Each issue is
+  self-contained (section 7.2), names its component, and links the decisions it
+  depends on. Large work is split into several issues with dependencies noted.
+  **✋ The owner approves each issue** before it is created in the tracker.
+- **Discovery interview** (from HDAE), for new projects or large features: one
+  to three questions at a time, inspect the repo between rounds, summarise the
+  understanding and let the owner correct it before splitting.
+
+## 6. Configuration and `gateflow-init`
+
+### 6.1 What init does
+
+`gateflow-init` runs once per project and again whenever the owner wants to
+change settings. It **inspects first** (package files, folders, git remotes,
+CI files, existing docs and wiki) and only asks what it cannot detect. It
+shows the full resulting config and **✋ asks for approval before writing
+anything**.
+
+Questions, in order:
+
+0. **State**: commit `.gateflow/` (shared with everyone on the repo) or
+   gitignore it (private to this machine). No default; the owner chooses.
+1. **Components**: confirm the detected list. Name, path or repository, type
+   (api, web, mobile, cli, library, infra, other).
+2. **Tracker** per component: kind and location. For a local folder: committed
+   or gitignored.
+3. **Checks** per component: build, lint, typecheck, test, e2e, browser check.
+   Proposed from what was detected; the owner confirms.
+4. **Delivery**: base branch, branch naming, MR/PR style, merge style
+   (squash/merge/rebase), whether the pipeline must pass before merge.
+5. **Deploy** per component: none, or environments (staging, production),
+   deploy command or pipeline, rollback command, post-deploy check.
+6. **Knowledge sink**: none, wiki path, or docs path.
+7. **Agents**: Claude Code, Pi, or both. Installs the guard and reviewer for each.
+8. **Reviewer strength**: which models count as strong enough to review.
+
+### 6.2 Files
+
+```text
+<project>/.gateflow/
+  config.json        project configuration
+  STATUS.md          current checkpoint
+  DECISIONS.md       decision log
+  LESSONS.md         retro lessons
+  issues/            only when the tracker is "local"
+    open/<n>-<slug>.md
+    closed/<n>-<slug>.md
+```
+
+Whether the whole folder (state and local issues) is committed or gitignored is
+asked during init and stored in `config.json`; init writes the matching
+`.gitignore` entries.
+
+### 6.3 Config sketch
+
+```json
+{
+  "schemaVersion": 1,
+  "state": { "dir": ".gateflow", "commit": true },
+  "components": [
+    {
+      "name": "api",
+      "path": "backend",
+      "type": "api",
+      "tracker": { "kind": "gitlab", "project": "group/api" },
+      "checks": {
+        "build": "npm run build",
+        "lint": "npm run lint",
+        "test": "npm test",
+        "e2e": "npm run test:e2e"
+      },
+      "deploy": {
+        "environments": ["staging", "production"],
+        "command": "pipeline",
+        "rollback": "git revert <merge-commit> && pipeline",
+        "postCheck": "curl -fsS https://staging.example.com/health"
+      }
+    },
+    {
+      "name": "web",
+      "path": "frontend",
+      "type": "web",
+      "tracker": { "kind": "gitlab", "project": "group/web" },
+      "checks": { "build": "npm run build", "test": "npm test", "browser": true },
+      "deploy": null
+    }
+  ],
+  "delivery": {
+    "baseBranch": "develop",
+    "branchPattern": "{type}/{issue}-{slug}",
+    "mergeStyle": "squash",
+    "requirePipeline": true
+  },
+  "knowledge": { "kind": "wiki", "path": ".wiki" },
+  "limits": { "t1_max_changed_lines": 50, "max_fix_loops": 3 },
+  "review": {
+    "minEffort": "high",
+    "forbidden": ["*-flash", "*haiku*", "fast"],
+    "rank": ["sonnet", "opus"]
+  },
+  "agents": { "claude": true, "pi": true }
+}
+```
+
+### 6.4 Components
+
+A component is any part of the project with its own tracker location, checks
+or deploy target. A single app has one. A fullstack monorepo, a multi-repo
+system or a project with infra code has several. Defects, issues and
+verification always name their component.
+
+### 6.5 Trackers
+
+Gateflow uses a small set of tracker operations:
+
+| Operation | Purpose |
+|---|---|
+| `list` | Show the open queue, with filters |
+| `read` | Read one issue with comments |
+| `create` | Create an issue from the template |
+| `comment` | Add a progress or evidence comment |
+| `update` | Change labels, status, assignee or body |
+| `close` | Close with a final comment |
+| `link` | Link an issue to an MR/PR or another issue |
+
+Each tracker is an **adapter**: one Markdown file explaining how to perform
+those operations with that tracker's CLI or MCP tools, plus how issue numbers
+and links look. Adding a tracker means adding one file.
+
+Planned adapters: `github` (`gh`), `gitlab` (`glab`), `asana` (MCP), `jira`
+(MCP or CLI), `local` (folder). Read operations need no approval. `create`,
+`comment`, `update`, `close` and `link` are external actions and need **✋
+approval** (local-folder writes are still proposed first).
+
+### 6.6 Reviewer strength across providers
+
+vflow ranks models inside one family. Gateflow's owner uses Claude in Claude
+Code and other providers in Pi, so the config holds a simple rule set: a
+minimum effort, a list of forbidden patterns (fast or flash models), and an
+ordered rank of acceptable reviewer models. If no available model qualifies,
+the agent asks the owner to arrange the review instead of passing the gate.
+
+---
+
+## 7. State and resume
+
+### 7.1 STATUS.md
+
+Updated automatically at every stage change and before any stop. Shape:
+
+```text
+Active skill: gateflow
+Reload after context shift: required
+Active issue: <tracker ref> — <title>
+Component: <name>
+Stage: intake | plan | build | review | verify | deploy | retro
+Status: passed | failed | blocked | partial | not run
+Last evidence: <commands and observed results>
+Pending approval: <the one action waiting for the owner, or none>
+Environment notes: <owner-reported state: VPN on, stack up, signed in as admin>
+Queue: <next issues in order>
+Open questions: <items or none>
+Exact next action: <one resumable action>
+```
+
+### 7.2 Issue template
+
+The same body regardless of tracker:
+
+```markdown
+## Goal
+## Component
+## Scope
+## Non-goals
+## Acceptance checks
+- <behaviour> → `<command or procedure>` → <expected result>
+## Verification
+## Risk tier
+## Depends on / related
+## Decisions
+<links to DECISIONS.md entries>
+```
+
+Evidence and review results are added as comments on the issue as work
+progresses.
+
+### 7.3 Resume protocol (`gateflow-resume`)
+
+At session start and after compaction, interruption or handoff:
+
+1. Reload the `gateflow` entry skill.
+2. Reload repository instructions and `.gateflow/config.json`.
+3. Read `STATUS.md` and the relevant `DECISIONS.md` entries.
+4. Check the tracker and git state for the active issue (branch, MR/PR,
+   pipeline).
+5. If anything disagrees with `STATUS.md`, tell the owner instead of choosing.
+6. Tell the owner where things stand and the exact next action, and wait.
+
+### 7.4 Keeping the main session light
+
+Heavy work runs in subagents that return summaries only: reviews, plan
+critiques, long investigations, e2e runs. The main session stays the place
+for discussion and approvals, so it fills up more slowly.
+
+---
+
+## 8. Hard approval and the guard
+
+### 8.1 Actions that always need approval
+
+Commit, push, open or update an MR/PR, merge, create/update/close an issue,
+comment on a tracker, deploy (any environment), rollback, publish, and any
+message to an external service. Also: network downloads and installing
+dependencies.
+
+The agent always ends its turn with **one proposed next action**, so the
+approval is a one-word reply.
+
+### 8.2 Guard
+
+A small rule set enforced outside the prompt:
+
+1. **Deny** reading, printing or committing secrets (`.env*`, keys, tokens,
+   auth files, configurable globs).
+2. **Ask** before push, merge, MR/PR creation, tracker writes, deploy and
+   publish commands (configurable list).
+3. **Fail closed**: if the guard errors or times out, the action is denied.
+
+Implementations share one rules file:
+
+| Agent | Mechanism |
+|---|---|
+| Claude Code | `PreToolUse` hook in the plugin's `hooks.json` |
+| Pi | A Pi extension that intercepts tool calls |
+| Any | Optional git `pre-push` hook as a last line of defence |
+
+The guard inspects literal commands, chains and nested shells without running
+them. It cannot see what aliases or runtime expansion do; this is documented,
+not hidden.
+
+---
+
+## 9. Skills and agents
+
+| Skill | Job |
+|---|---|
+| `gateflow` | Entry point. The rules, intake, risk tier, routing to the other skills |
+| `gateflow-init` | Inspect the project, interview the owner, write config, install the guard |
+| `gateflow-resume` | Reload skills, config and state; reconcile; report the next action |
+| `gateflow-capture` | Write decisions and open questions to files |
+| `gateflow-split` | Turn discussion into issues in the configured tracker |
+| `gateflow-plan` | Write the plan, run plan critique (every tier), ask for approval |
+| `gateflow-review` | Launch the artifacts-only reviewer(s), merge findings into must-fix / should-fix |
+| `gateflow-verify` | Run the component's checks with real output, report tested vs untested |
+| `gateflow-deploy` | Checklist and the approved delivery/deploy steps |
+| `gateflow-retro` | Issue and milestone retros; turn repeated lessons into checks |
+
+| Agent | Job |
+|---|---|
+| `gateflow-reviewer` | Read-only reviewer. Code, architecture and security lenses chosen by tier |
+| `gateflow-critic` | Read-only plan critic for every plan (replaces outside plan-review skills) |
+
+Build has no skill of its own: the rules in `gateflow` and 4.3 govern it.
+
+## 10. Supported agents and packaging
+
+Build order: **Claude Code first**, then Pi once the items in section 12 are
+confirmed.
+
+- **Claude Code**: a plugin (marketplace in this repo) with skills, agents and
+  the `PreToolUse` guard.
+- **Pi**: the same `SKILL.md` files, a Pi extension for the guard, and a
+  reviewer definition for Pi's subagent mechanism.
+- Other agents (Codex, Cursor, OpenCode) are out of scope for now; the skill
+  format keeps them possible later.
+
+### Repository layout (planned)
+
+```text
+gateflow/
+  README.md
+  DESIGN.md
+  LICENSE
+  .claude-plugin/marketplace.json
+  plugins/gateflow/
+    .claude-plugin/plugin.json
+    skills/<one folder per skill>/SKILL.md
+    agents/gateflow-reviewer.md
+    agents/gateflow-critic.md
+    trackers/{github,gitlab,asana,jira,local}.md
+    templates/{issue,plan,status,decision,lesson,review-report,deploy-checklist}.md
+    guard/rules.json
+    guard/core.mjs
+    hooks/hooks.json            (Claude Code)
+    pi/extension.ts             (Pi guard)
+    pi/agents/                  (Pi reviewer definitions)
+    git/pre-push
+  tests/
+```
+
+## 11. Out of scope
+
+- Running several issues in parallel, worktree management. The owner handles
+  that themselves.
+- Spec frameworks such as OpenSpec.
+- Any delegated or standing approval.
+- An installer CLI as large as vflow's. Setup is `gateflow-init` plus the
+  plugin or skill install.
+
+## 12. To verify before or during build
+
+1. How Pi loads project-level skills and whether it can block a tool call from
+   an extension (expected yes; must be confirmed on Pi 1.6.0).
+2. How Pi runs subagents (the owner's setup has a `summoner` config) and how to
+   pin a reviewer model there.
+3. The Claude Code plugin agent namespace (`gateflow:gateflow-reviewer`).
+4. Whether the Asana and Jira adapters should use MCP, CLI, or both.
+
+## 13. Open questions for the owner
+
+None at the moment.
+
+Resolved (2026-12-04): init asks whether `.gateflow/` is committed or
+gitignored, with no default; plan critique runs for every tier; Claude Code is
+built first, Pi second; license is MIT.
