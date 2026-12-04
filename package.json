@@ -1,0 +1,14 @@
+{
+  "name": "lockstep-agentic",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lockstep Agentic: a human-approved, issue-driven workflow for coding agents.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "validate": "claude plugin validate --strict . && claude plugin validate --strict plugins/lockstep && claude --plugin-dir plugins/lockstep plugin details lockstep | grep -qE 'Skills \\([0-9]+\\) +(.*, )?lockstep(,|$)'",
+    "test": "npm run validate"
+  }
+}

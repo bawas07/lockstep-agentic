@@ -1,0 +1,14 @@
+{
+  "name": "lockstep",
+  "displayName": "Lockstep Agentic",
+  "version": "0.1.0",
+  "description": "Human and agent move in lockstep: plan, build, independent review, verify and deploy one issue at a time, with explicit approval at every gate.",
+  "author": {
+    "name": "bawas07"
+  },
+  "homepage": "https://github.com/bawas07/lockstep-agentic",
+  "repository": "https://github.com/bawas07/lockstep-agentic",
+  "license": "MIT",
+  "keywords": ["workflow", "approval", "review", "issues", "guardrails"],
+  "skills": ["./skills/"]
+}
