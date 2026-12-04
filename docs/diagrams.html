@@ -1,0 +1,202 @@
+<title>Lockstep Agentic</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column, one section per diagram, diagrams scroll sideways on their own */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1b2230;
+  --muted: #5b6577;
+  --line: #d9dee7;
+  --accent: #2f5fd0;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --surface: #1a2029; --fg: #e4e8ef; --muted: #9aa4b5; --line: #2c3440; --accent: #7ea2ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e4e8ef; --muted: #9aa4b5; --line: #2c3440; --accent: #7ea2ff;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+}
+.wrap {
+  max-width: 1100px; margin: 0 auto;
+  padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px;
+}
+header h1 { font-size: 28px; margin: 0 0 6px; text-wrap: balance; }
+header h1 span { color: var(--accent); }
+header p { margin: 0; color: var(--muted); max-width: 65ch; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+nav a {
+  font-family: var(--font-mono); font-size: 13px; color: var(--accent); text-decoration: none;
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px;
+}
+nav a:hover, nav a:focus-visible { border-color: var(--accent); outline: none; }
+section { display: grid; gap: 12px; min-width: 0; }
+section h2 { font-size: 19px; margin: 0; }
+section h2 small { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-right: 8px; }
+section > p { margin: 0; color: var(--muted); max-width: 70ch; }
+.diagram {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 20px; overflow-x: auto; min-width: 0;
+}
+.diagram pre.mermaid { margin: 0; background: transparent; display: flex; justify-content: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.legend b { color: var(--fg); font-weight: 600; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1><span>Lockstep</span> Agentic</h1>
+    <p>Working draft of the flow. Lifecycle first, then one issue's loop, how hard approval is enforced, and how a long session survives compaction.</p>
+    <nav>
+      <a href="#lifecycle">1 · Lifecycle</a>
+      <a href="#issue-loop">2 · Issue loop</a>
+      <a href="#approval">3 · Hard approval</a>
+      <a href="#resume">4 · Resume</a>
+    </nav>
+  </header>
+
+  <div class="legend">
+    <span><b>✋ hexagon</b> = you approve that one action</span>
+    <span><b>cylinder</b> = stored state (files or tracker)</span>
+    <span><b>Tier T1/T2/T3</b> = changes how deep each step goes, never which steps run</span>
+  </div>
+
+  <section id="lifecycle">
+    <h2><small>Diagram 1</small>Overall lifecycle</h2>
+    <p>Init once per project. Then every session: resume, talk, capture decisions, split work into issues, and run the issue loop until the queue or milestone is done.</p>
+    <div class="diagram"><pre class="mermaid">
+flowchart TD
+    A([New project]) --> INIT["lockstep-init&lt;br/&gt;detect repo, ask: components,&lt;br/&gt;tracker, checks, delivery, tools"]
+    INIT -->|you approve config| CFG[(".lockstep/config&lt;br/&gt;STATUS / DECISIONS / LESSONS")]
+
+    CFG --> S([Session start / resume])
+    S --> RES["lockstep-resume&lt;br/&gt;reload skills + STATUS + config"]
+    RES --> Q{"Your message:&lt;br/&gt;question or work?"}
+
+    Q -->|question / discussion| D["Discuss&lt;br/&gt;answer from evidence, no edits"]
+    D --> CAP["lockstep-capture&lt;br/&gt;decisions → DECISIONS.md&lt;br/&gt;open questions → STATUS"]
+    CAP --> Q
+
+    Q -->|split this into work| SPLIT["lockstep-split&lt;br/&gt;draft issues: goal, scope, non-goals,&lt;br/&gt;acceptance checks, component"]
+    SPLIT --> APS{{"✋ approve each issue"}}
+    APS --> TRK[("Tracker&lt;br/&gt;GitHub / GitLab / Asana / Jira / local folder")]
+
+    Q -->|next issue / work on #N| LOOP[["Issue loop (diagram 2)"]]
+    TRK --> LOOP
+    LOOP --> MORE{"Queue empty or&lt;br/&gt;milestone reached?"}
+    MORE -->|no| Q
+    MORE -->|yes| MRETRO["Milestone retro&lt;br/&gt;how did the process go?"]
+    MRETRO --> Q
+    </pre></div>
+  </section>
+
+  <section id="issue-loop">
+    <h2><small>Diagram 2</small>Issue loop (one issue)</h2>
+    <p>Plan, build with a capped fix loop, fresh review, verify with the component's own checks, then deploy the vflow way: release checklist, staging first, rollback plan, post-deploy check, and every action approved on its own. Retro only runs when something triggers it.</p>
+    <div class="diagram"><pre class="mermaid">
+flowchart TD
+    I([Pick issue from tracker]) --> T["Intake&lt;br/&gt;read issue + code, risk tier T1/T2/T3"]
+    T --> P["Plan&lt;br/&gt;outcome, scope, non-goals,&lt;br/&gt;acceptance checks, verification"]
+    P --> AP1{{"✋ approve plan"}}
+    AP1 -->|change| P
+    AP1 -->|yes| B["Build&lt;br/&gt;implement → run → observe → fix"]
+
+    B --> FL{"Checks pass?"}
+    FL -->|no, max 3 loops,&lt;br/&gt;each retry changes approach| B
+    FL -->|still failing after 3| STOP["Stop and report&lt;br/&gt;what was tried, evidence, options"]
+    STOP --> AP0{{"✋ you decide"}}
+
+    FL -->|yes| R["Review: fresh subagent, artifacts only&lt;br/&gt;T1: 1 lens · T2: risk lenses · T3: 2 reviewers&lt;br/&gt;→ must-fix / should-fix"]
+    R --> RF{"Must-fix findings?"}
+    RF -->|yes| B
+    RF -->|no| V["Verify&lt;br/&gt;component checks: tests, lint, build,&lt;br/&gt;e2e, browser check, real output"]
+    V -->|fail| B
+
+    V -->|pass| FOUND{"Found unrelated bug?"}
+    FOUND -->|yes| NEWI["Draft new issue&lt;br/&gt;+ which component"]
+    NEWI --> AP2{{"✋ create issue?"}}
+    AP2 --> DEL
+    FOUND -->|no| DEL
+
+    DEL["Deploy: prepare checklist&lt;br/&gt;reviewed + committed code, clean tree,&lt;br/&gt;review + QA report attached, rollback plan,&lt;br/&gt;data: expand → migrate → contract"]
+    DEL --> AP3{{"✋ commit?"}} --> AP4{{"✋ push + MR/PR?"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
+    AP5 --> HASENV{"Deploy target configured&lt;br/&gt;or you asked to ship?"}
+    HASENV -->|no| AP6
+    HASENV -->|yes| STG["Staging / preview first&lt;br/&gt;show URL or output"]
+    STG --> AP8{{"✋ deploy to production?"}}
+    AP8 --> POST["Post-deploy verify&lt;br/&gt;smoke check real URL, logs, one key metric"]
+    POST -->|broken| RB{{"✋ roll back / flag off first,&lt;br/&gt;then diagnose"}}
+    RB --> B
+    POST -->|ok| AP6{{"✋ close issue / delete branch?"}}
+
+    AP6 --> RT{"Retro trigger?&lt;br/&gt;bug escaped · you corrected me · you asked"}
+    RT -->|yes| RETRO["Issue retro&lt;br/&gt;max 3 lessons, why didn't we catch it?"]
+    RETRO --> LES[("LESSONS.md")]
+    LES --> REP{"Lesson seen twice?"}
+    REP -->|yes| CHK["Propose a real check&lt;br/&gt;test / lint / hook / skill rule"]
+    CHK --> AP7{{"✋ approve check"}}
+    REP -->|no| KN
+    AP7 --> KN
+    RT -->|no| KN["Knowledge (optional)&lt;br/&gt;wiki / docs if configured"]
+    KN --> DONE([Issue closed → next])
+    </pre></div>
+  </section>
+
+  <section id="approval">
+    <h2><small>Diagram 3</small>Hard approval: agent and guard</h2>
+    <p>The agent always proposes one next action. The guard (Claude Code hook or Pi extension) blocks secrets, asks for release and external actions, and blocks if it fails itself.</p>
+    <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    participant U as You
+    participant A as Agent
+    participant G as Guard
+    participant X as Git / Tracker
+
+    A->>U: Proposes ONE next action (push branch + open MR?)
+    U->>A: yes please
+    A->>G: tool call: git push / glab mr create
+    G->>G: release or external action? secret path?
+    alt secret file (.env, keys, auth)
+        G-->>A: denied
+    else push / merge / issue / external message
+        G->>U: confirm this exact action
+        U->>G: allow
+        G->>X: runs
+    else guard crashes or times out
+        G-->>A: denied (fail closed)
+    end
+    Note over A,U: Approval covers that one action only. Next action = new proposal.
+    </pre></div>
+  </section>
+
+  <section id="resume">
+    <h2><small>Diagram 4</small>Long session, compaction and resume</h2>
+    <p>State is written at every stage change, heavy work goes to subagents, and after compaction or in a new session the agent reloads and confirms where it was before continuing.</p>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+    W["Working in long session"] -->|every stage change| ST[("STATUS.md&lt;br/&gt;active issue + stage · queue&lt;br/&gt;env notes: VPN, stack&lt;br/&gt;pending approvals · next action")]
+    W -->|decision made| DC[("DECISIONS.md")]
+    W -->|heavy work| SUB["Subagents&lt;br/&gt;review · investigation · e2e"]
+    SUB -->|summary only| W
+
+    W --> C{"Compaction /&lt;br/&gt;new session /&lt;br/&gt;interrupted?"}
+    C --> RL["lockstep-resume&lt;br/&gt;1. reload skills&lt;br/&gt;2. reload config&lt;br/&gt;3. read STATUS + DECISIONS&lt;br/&gt;4. check tracker state"]
+    ST --> RL
+    DC --> RL
+    RL --> CONF["We were at #37, stage: review,&lt;br/&gt;stack was up. Next: run review. OK?"]
+    CONF --> W
+    </pre></div>
+  </section>
+</div>

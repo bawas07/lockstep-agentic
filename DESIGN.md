@@ -1,23 +1,28 @@
-# Gateflow design
+# Lockstep Agentic design
 
 Status: draft, for owner review. No skills or code exist yet.
 
-Gateflow (**Gated Issue Flow**) is a workflow for building software with coding
+**Lockstep Agentic** is a workflow for building software with coding
 agents. The human directs and approves; the agent plans, builds, reviews,
 verifies and deploys one issue at a time, and stops at every gate for the
 human's explicit approval.
 
+**Naming.** The official name is **Lockstep Agentic**: the human and the agent
+move together, one step at a time, and neither moves ahead without the other.
+The repository is `lockstep-agentic`; the plugin, skills and state folder use
+the short name `lockstep` (`/lockstep`, `lockstep-init`, `.lockstep/`).
+
 It combines three sources:
 
-| Source | What Gateflow takes from it |
+| Source | What Lockstep takes from it |
 |---|---|
 | [HDAE](https://github.com/gmkurtzer/hdae) | Human owns intent and acceptance; discovery interview; acceptance criteria mapped to verification; coverage check; "found a defect, propose new work"; convergence rules; durable checkpoint and reload after compaction; milestone retrospective; status vocabulary |
 | [vflow](https://github.com/dvictor357/vflow) | Risk tiers; blueprint before code; independent artifacts-only reviewer at least as strong as the builder; fix-loop cap; QA with real output; deploy checklist (staging first, rollback plan, post-deploy check); per-task retro where a repeated lesson becomes a real check; enforcement through hooks |
 | The author's own flow | Long-running discussion sessions that are later split into issues; issue tracker as the unit of work; plan → build → review → browser/e2e check → MR → merge → next issue; defects become new issues for the right component; explicit approval for every delivery action; knowledge written to a wiki |
 
-Gateflow is meant to be general. Nothing in it assumes a specific tracker,
+Lockstep is meant to be general. Nothing in it assumes a specific tracker,
 language, framework, repository layout or deploy target. Projects describe
-those through `gateflow-init`.
+those through `lockstep-init`.
 
 ---
 
@@ -55,18 +60,18 @@ those through `gateflow-init`.
 
 ```mermaid
 flowchart TD
-    A([New project]) --> INIT["gateflow-init<br/>detect repo, ask: components,<br/>tracker, checks, delivery, deploy, tools"]
-    INIT -->|owner approves config| CFG[(".gateflow/<br/>config · STATUS · DECISIONS · LESSONS")]
+    A([New project]) --> INIT["lockstep-init<br/>detect repo, ask: components,<br/>tracker, checks, delivery, deploy, tools"]
+    INIT -->|owner approves config| CFG[(".lockstep/<br/>config · STATUS · DECISIONS · LESSONS")]
 
     CFG --> S([Session start / resume])
-    S --> RES["gateflow-resume<br/>reload skills + config + STATUS"]
+    S --> RES["lockstep-resume<br/>reload skills + config + STATUS"]
     RES --> Q{"Owner message:<br/>question or work?"}
 
     Q -->|question / discussion| D["Discuss<br/>answer from evidence, no edits"]
-    D --> CAP["gateflow-capture<br/>decisions → DECISIONS.md<br/>open questions → STATUS.md"]
+    D --> CAP["lockstep-capture<br/>decisions → DECISIONS.md<br/>open questions → STATUS.md"]
     CAP --> Q
 
-    Q -->|split this into work| SPLIT["gateflow-split<br/>draft issues: goal, scope, non-goals,<br/>acceptance checks, component"]
+    Q -->|split this into work| SPLIT["lockstep-split<br/>draft issues: goal, scope, non-goals,<br/>acceptance checks, component"]
     SPLIT --> APS{{"✋ approve each issue"}}
     APS --> TRK[("Tracker<br/>git host / third party / local folder")]
 
@@ -262,11 +267,11 @@ Time spent, code volume or near-success never makes an issue done.
 The owner often works in one long session: talk first, decide, then split into
 work.
 
-- **Capture** (`gateflow-capture`): whenever something is decided, append it to
+- **Capture** (`lockstep-capture`): whenever something is decided, append it to
   `DECISIONS.md` (date, decision, rejected alternatives, why). Open questions go
   to `STATUS.md`. The agent captures automatically at natural points and when
   the owner says "capture".
-- **Split** (`gateflow-split`): turn the discussion into issues. Each issue is
+- **Split** (`lockstep-split`): turn the discussion into issues. Each issue is
   self-contained (section 7.2), names its component, and links the decisions it
   depends on. Large work is split into several issues with dependencies noted.
   **✋ The owner approves each issue** before it is created in the tracker.
@@ -274,11 +279,11 @@ work.
   to three questions at a time, inspect the repo between rounds, summarise the
   understanding and let the owner correct it before splitting.
 
-## 6. Configuration and `gateflow-init`
+## 6. Configuration and `lockstep-init`
 
 ### 6.1 What init does
 
-`gateflow-init` runs once per project and again whenever the owner wants to
+`lockstep-init` runs once per project and again whenever the owner wants to
 change settings. It **inspects first** (package files, folders, git remotes,
 CI files, existing docs and wiki) and only asks what it cannot detect. It
 shows the full resulting config and **✋ asks for approval before writing
@@ -286,7 +291,7 @@ anything**.
 
 Questions, in order:
 
-0. **State**: commit `.gateflow/` (shared with everyone on the repo) or
+0. **State**: commit `.lockstep/` (shared with everyone on the repo) or
    gitignore it (private to this machine). No default; the owner chooses.
 1. **Components**: confirm the detected list. Name, path or repository, type
    (api, web, mobile, cli, library, infra, other).
@@ -305,7 +310,7 @@ Questions, in order:
 ### 6.2 Files
 
 ```text
-<project>/.gateflow/
+<project>/.lockstep/
   config.json        project configuration
   STATUS.md          current checkpoint
   DECISIONS.md       decision log
@@ -324,7 +329,7 @@ asked during init and stored in `config.json`; init writes the matching
 ```json
 {
   "schemaVersion": 1,
-  "state": { "dir": ".gateflow", "commit": true },
+  "state": { "dir": ".lockstep", "commit": true },
   "components": [
     {
       "name": "api",
@@ -379,7 +384,7 @@ verification always name their component.
 
 ### 6.5 Trackers
 
-Gateflow uses a small set of tracker operations:
+Lockstep uses a small set of tracker operations:
 
 | Operation | Purpose |
 |---|---|
@@ -402,7 +407,7 @@ approval** (local-folder writes are still proposed first).
 
 ### 6.6 Reviewer strength across providers
 
-vflow ranks models inside one family. Gateflow's owner uses Claude in Claude
+vflow ranks models inside one family. Lockstep's owner uses Claude in Claude
 Code and other providers in Pi, so the config holds a simple rule set: a
 minimum effort, a list of forbidden patterns (fast or flash models), and an
 ordered rank of acceptable reviewer models. If no available model qualifies,
@@ -417,7 +422,7 @@ the agent asks the owner to arrange the review instead of passing the gate.
 Updated automatically at every stage change and before any stop. Shape:
 
 ```text
-Active skill: gateflow
+Active skill: lockstep
 Reload after context shift: required
 Active issue: <tracker ref> — <title>
 Component: <name>
@@ -452,12 +457,12 @@ The same body regardless of tracker:
 Evidence and review results are added as comments on the issue as work
 progresses.
 
-### 7.3 Resume protocol (`gateflow-resume`)
+### 7.3 Resume protocol (`lockstep-resume`)
 
 At session start and after compaction, interruption or handoff:
 
-1. Reload the `gateflow` entry skill.
-2. Reload repository instructions and `.gateflow/config.json`.
+1. Reload the `lockstep` entry skill.
+2. Reload repository instructions and `.lockstep/config.json`.
 3. Read `STATUS.md` and the relevant `DECISIONS.md` entries.
 4. Check the tracker and git state for the active issue (branch, MR/PR,
    pipeline).
@@ -512,23 +517,23 @@ not hidden.
 
 | Skill | Job |
 |---|---|
-| `gateflow` | Entry point. The rules, intake, risk tier, routing to the other skills |
-| `gateflow-init` | Inspect the project, interview the owner, write config, install the guard |
-| `gateflow-resume` | Reload skills, config and state; reconcile; report the next action |
-| `gateflow-capture` | Write decisions and open questions to files |
-| `gateflow-split` | Turn discussion into issues in the configured tracker |
-| `gateflow-plan` | Write the plan, run plan critique (every tier), ask for approval |
-| `gateflow-review` | Launch the artifacts-only reviewer(s), merge findings into must-fix / should-fix |
-| `gateflow-verify` | Run the component's checks with real output, report tested vs untested |
-| `gateflow-deploy` | Checklist and the approved delivery/deploy steps |
-| `gateflow-retro` | Issue and milestone retros; turn repeated lessons into checks |
+| `lockstep` | Entry point. The rules, intake, risk tier, routing to the other skills |
+| `lockstep-init` | Inspect the project, interview the owner, write config, install the guard |
+| `lockstep-resume` | Reload skills, config and state; reconcile; report the next action |
+| `lockstep-capture` | Write decisions and open questions to files |
+| `lockstep-split` | Turn discussion into issues in the configured tracker |
+| `lockstep-plan` | Write the plan, run plan critique (every tier), ask for approval |
+| `lockstep-review` | Launch the artifacts-only reviewer(s), merge findings into must-fix / should-fix |
+| `lockstep-verify` | Run the component's checks with real output, report tested vs untested |
+| `lockstep-deploy` | Checklist and the approved delivery/deploy steps |
+| `lockstep-retro` | Issue and milestone retros; turn repeated lessons into checks |
 
 | Agent | Job |
 |---|---|
-| `gateflow-reviewer` | Read-only reviewer. Code, architecture and security lenses chosen by tier |
-| `gateflow-critic` | Read-only plan critic for every plan (replaces outside plan-review skills) |
+| `lockstep-reviewer` | Read-only reviewer. Code, architecture and security lenses chosen by tier |
+| `lockstep-critic` | Read-only plan critic for every plan (replaces outside plan-review skills) |
 
-Build has no skill of its own: the rules in `gateflow` and 4.3 govern it.
+Build has no skill of its own: the rules in `lockstep` and 4.3 govern it.
 
 ## 10. Supported agents and packaging
 
@@ -545,16 +550,16 @@ confirmed.
 ### Repository layout (planned)
 
 ```text
-gateflow/
+lockstep-agentic/
   README.md
   DESIGN.md
   LICENSE
   .claude-plugin/marketplace.json
-  plugins/gateflow/
+  plugins/lockstep/
     .claude-plugin/plugin.json
     skills/<one folder per skill>/SKILL.md
-    agents/gateflow-reviewer.md
-    agents/gateflow-critic.md
+    agents/lockstep-reviewer.md
+    agents/lockstep-critic.md
     trackers/{github,gitlab,asana,jira,local}.md
     templates/{issue,plan,status,decision,lesson,review-report,deploy-checklist}.md
     guard/rules.json
@@ -572,22 +577,41 @@ gateflow/
   that themselves.
 - Spec frameworks such as OpenSpec.
 - Any delegated or standing approval.
-- An installer CLI as large as vflow's. Setup is `gateflow-init` plus the
+- An installer CLI as large as vflow's. Setup is `lockstep-init` plus the
   plugin or skill install.
 
-## 12. To verify before or during build
+## 12. Notes for the Pi and oh-my-pi phase
 
-1. How Pi loads project-level skills and whether it can block a tool call from
-   an extension (expected yes; must be confirmed on Pi 1.6.0).
-2. How Pi runs subagents (the owner's setup has a `summoner` config) and how to
-   pin a reviewer model there.
-3. The Claude Code plugin agent namespace (`gateflow:gateflow-reviewer`).
-4. Whether the Asana and Jira adapters should use MCP, CLI, or both.
+Checked 2026-12-04 on Pi 1.6.0 (`@earendil-works/pi-coding-agent`) and the
+oh-my-pi README (`can1357/oh-my-pi`, command `omp`, a fork of Pi). Claude Code
+is built first; these notes keep the later phase from starting over.
+
+- **Skills carry over.** Pi implements the Agent Skills spec and reads
+  `.agents/skills/` and `~/.agents/skills/`. oh-my-pi also reads `.claude/`
+  skills and `.agents/`. The same `SKILL.md` files can serve all three.
+- **Distribution.** A Pi package (`package.json` with a `pi` key for
+  extensions and skills) installs with `pi install git:github.com/<owner>/<repo>`.
+- **Guard.** A Pi extension can block a call: `pi.on("tool_call", ...)`
+  returning `{ block: true, reason }`, and can ask with `ctx.ui.confirm()`.
+  oh-my-pi extensions are TypeScript too but its API has diverged from Pi, so
+  the shared rules file needs a separate thin adapter per agent.
+- **Reviewer on Pi.** Pi has no built-in subagents. A fresh read-only reviewer
+  can run as a separate process:
+  `pi --print --no-session --tools read,grep,find,ls --model <m> --thinking high`.
+  oh-my-pi has a built-in `task` tool for subagents and model roles.
+- **Owner's existing Pi packages** that overlap and may be reused or
+  integrated: `bawas07/pi-command-guard` (dangerous-command and protected-file
+  guard), `bawas07/pi-summoner` (plan/craft modes, Scout/Crafter/Gatekeeper
+  agents, plan checkpoint), `bawas07/pi-wiki` (the wiki knowledge sink).
+
+Still to confirm in that phase: oh-my-pi's extension API for blocking tool
+calls, and whether Lockstep should depend on pi-summoner or ship its own
+reviewer runner.
 
 ## 13. Open questions for the owner
 
 None at the moment.
 
-Resolved (2026-12-04): init asks whether `.gateflow/` is committed or
+Resolved (2026-12-04): init asks whether `.lockstep/` is committed or
 gitignored, with no default; plan critique runs for every tier; Claude Code is
 built first, Pi second; license is MIT.

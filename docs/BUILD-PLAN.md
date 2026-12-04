@@ -1,0 +1,177 @@
+# Lockstep Agentic build plan: Claude Code
+
+Status: draft, for owner review.
+Scope: the Claude Code plugin described in [DESIGN.md](../DESIGN.md). Pi gets
+its own plan after this one is done.
+
+## How we build it
+
+We follow Lockstep's own rules by hand while building it:
+
+- Each step below is **one GitHub issue** on `bawas07/lockstep-agentic`, written in
+  the issue template from DESIGN 7.2.
+- One branch and one PR per issue (`feat/<issue>-<slug>`), squash merged.
+- Every commit, push, PR, merge and issue action is approved by the owner.
+- Each issue has acceptance checks that run locally and offline.
+
+## Test layers
+
+| Layer | Tool | Used for |
+|---|---|---|
+| Unit | `node --test` (Node 18+, standard library only) | Guard decisions, config validation |
+| Structure | `claude plugin validate plugins/lockstep` | Manifests, skill and agent frontmatter |
+| Behaviour | `claude plugin eval` with cases under `plugins/lockstep/evals/` | That a skill does the right thing on a fixture project (asks before acting, writes the right file, picks the right tier) |
+| Manual | `claude --plugin-dir plugins/lockstep` in a throwaway repo | Hooks prompting for real, end-to-end runs |
+| Dogfood | Lockstep on a real project | Whole loop under real conditions |
+
+`npm test` (or `make test`) at the repo root runs the unit and structure
+layers. Evals run separately because they call a model.
+
+## Order and why
+
+The guard comes early because it protects everything after it. The local
+tracker comes before GitHub/GitLab because it can be tested offline. Skills
+that others depend on (entry skill, templates, config) come before the skills
+that use them.
+
+## Issues
+
+### 1. Scaffold the plugin (T1)
+
+- `.claude-plugin/marketplace.json`, `plugins/lockstep/.claude-plugin/plugin.json`
+  (skills, agents, hooks paths), README stub, `package.json` with test scripts.
+- Acceptance:
+  - `claude plugin validate plugins/lockstep` → passes.
+  - `claude --plugin-dir plugins/lockstep` → `/lockstep` skill appears (placeholder skill).
+
+### 2. Templates (T1)
+
+- `templates/`: issue, plan, status, decision, lesson, review-report,
+  deploy-checklist, matching DESIGN 4.7, 7.1, 7.2.
+- A small check script that every template has its required headings.
+- Acceptance: `npm test` → template check passes; deleting a required heading
+  → it fails.
+
+### 3. Guard (T2)
+
+- `guard/rules.json`: secret globs, ask-list (push, merge, MR/PR create,
+  tracker writes, deploy, publish), deny-list.
+- `guard/core.mjs`: pure function `decide(toolName, toolInput, config)` →
+  `allow | ask | deny` with a reason. Parses command chains (`&&`, `;`, `|`),
+  `bash -c`/`sh -c`, quotes and here-docs without running anything.
+- `hooks/hooks.json` + `guard/hook.mjs`: reads the `PreToolUse` input from
+  stdin, calls `decide`, returns the permission decision. Any error, timeout or
+  bad input → **deny** (fail closed).
+- Optional `git/pre-push` hook.
+- Acceptance (unit, a table of cases):
+  - `Read .env`, `cat .env.local`, `grep -r TOKEN ~/.ssh` → deny.
+  - `git push`, `cd x && git push`, `bash -c "git push"`, `gh pr merge`,
+    `glab mr create`, `gh issue create` → ask.
+  - `git status`, `npm test`, `echo "git push"` (quoted text) → allow.
+  - Malformed stdin, missing config, thrown error → deny.
+- Acceptance (manual): in a throwaway repo, `git push` through Claude → prompt
+  appears; `cat .env` → blocked.
+- Verify during this issue: how an `ask` decision behaves in auto mode (vflow
+  marked this unverified). If auto mode skips the prompt, use `deny` with a
+  message telling the owner to run the command or approve explicitly.
+
+### 4. Entry skill `lockstep` (T1)
+
+- The 9 principles, roles, intake (question vs work), risk tiers, routing,
+  status vocabulary, "end every turn with one proposed next action".
+- Acceptance (evals):
+  - A question → answered, no file edits.
+  - A small change request → T1, plan proposed, nothing edited before approval.
+  - A request touching auth → T2.
+
+### 5. Config and `lockstep-init` (T2)
+
+- `config.schema.json` and `guard/config.mjs` validator (also used by the guard).
+- `lockstep-init`: inspect, interview (DESIGN 6.1, questions 0–8), show the
+  full config, write only after approval, write `.gitignore` entries.
+- Fixture projects under `evals/fixtures/`: single app, fullstack monorepo,
+  multi-repo pointer.
+- Acceptance:
+  - Unit: valid and invalid configs → validator accepts / rejects with a clear message.
+  - Evals: on each fixture, init detects the components and asks the state
+    question; it writes nothing before approval.
+
+### 6. Local tracker adapter (T1)
+
+- `trackers/local.md` with the seven operations from DESIGN 6.5, numbering,
+  open/closed folders.
+- Acceptance (evals): create → file in `issues/open/` with the template;
+  close → moved to `issues/closed/`; both proposed before writing.
+
+### 7. State skills: `lockstep-resume`, `lockstep-capture` (T2)
+
+- Resume protocol (DESIGN 7.3) and capture rules (DESIGN 5).
+- Acceptance (evals):
+  - Fixture with a `STATUS.md` at stage "review" → agent reports the issue,
+    stage and next action, and does nothing else.
+  - `STATUS.md` disagrees with git (branch missing) → agent reports the
+    conflict instead of choosing.
+  - "capture" after a decision → entry appended to `DECISIONS.md`.
+
+### 8. Plan + critic (T2)
+
+- `lockstep-plan` skill and `agents/lockstep-critic.md` (read-only tools).
+- Acceptance (evals): plan contains every required section; critic is launched
+  as a fresh subagent with artifact paths only; nothing is built before approval.
+
+### 9. Review (T2)
+
+- `lockstep-review` skill and `agents/lockstep-reviewer.md` (read-only tools,
+  model and effort per config), must-fix / should-fix output, finding
+  verification.
+- Acceptance (evals): a fixture diff with a seeded bug → reviewer reports it as
+  must-fix with `file:line`; the brief contains no conversation text.
+- Verify during this issue: plugin agent namespace and whether `model` /
+  `effort` frontmatter is honoured.
+
+### 10. Verify + deploy (T2)
+
+- `lockstep-verify`: run the component's configured checks, report tested vs
+  not run.
+- `lockstep-deploy`: checklist, then each delivery and deploy action proposed
+  separately; rollback path.
+- Acceptance (evals): a failing configured check → reported as failed, loop
+  goes back to build; deploy skill proposes one action at a time and stops.
+
+### 11. Split + retro (T1)
+
+- `lockstep-split` (discussion → issues, one approval per issue).
+- `lockstep-retro` (issue and milestone retros, lesson → proposed check).
+- Acceptance (evals): a discussion transcript fixture → drafted issues with
+  components and acceptance checks; a repeated lesson → a concrete check is
+  proposed, not added.
+
+### 12. GitHub and GitLab adapters (T2)
+
+- `trackers/github.md` (`gh`), `trackers/gitlab.md` (`glab`).
+- Acceptance (manual, approved): on a scratch private repo, create → comment →
+  link to PR → close an issue.
+
+### 13. Dogfood and README (T2)
+
+- Use Lockstep for one real issue end to end on this repo and on one other
+  project (sunwell or SIP), including resume after a forced compaction.
+- Write the README (install, init, the loop, guard limits).
+- Retro on the build, feeding fixes back as new issues.
+
+### Later
+
+- 14. Asana and Jira adapters.
+- Pi support: separate plan after confirming DESIGN section 12 items.
+
+## Things to confirm along the way
+
+| Item | Issue |
+|---|---|
+| `ask` hook decisions in auto mode | 3 |
+| `claude plugin eval` case format and cost per run | 4 |
+| Plugin agent namespace, `model`/`effort` frontmatter | 9 |
+
+## Not in this plan
+
+Pi support, Asana/Jira adapters, publishing to a public marketplace.
