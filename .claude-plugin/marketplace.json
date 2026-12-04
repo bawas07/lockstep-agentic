@@ -1,0 +1,22 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "lockstep-agentic",
+  "description": "Lockstep Agentic: a human-approved, issue-driven workflow for coding agents.",
+  "owner": {
+    "name": "bawas07"
+  },
+  "plugins": [
+    {
+      "name": "lockstep",
+      "source": "./plugins/lockstep",
+      "description": "Human and agent move in lockstep: plan, build, independent review, verify and deploy one issue at a time, with explicit approval at every gate.",
+      "version": "0.1.0",
+      "author": {
+        "name": "bawas07"
+      },
+      "homepage": "https://github.com/bawas07/lockstep-agentic",
+      "license": "MIT",
+      "keywords": ["workflow", "approval", "review", "issues", "guardrails"]
+    }
+  ]
+}
