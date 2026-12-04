@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "validate": "claude plugin validate --strict . && claude plugin validate --strict plugins/lockstep && claude --plugin-dir plugins/lockstep plugin details lockstep | grep -qE 'Skills \\([0-9]+\\) +(.*, )?lockstep(,|$)'",
+    "validate": "claude plugin validate --strict . && claude plugin validate --strict plugins/lockstep && d=$(claude --plugin-dir plugins/lockstep plugin details lockstep) && echo \"$d\" | grep -qE 'Skills \\([0-9]+\\) +(.*, )?lockstep(,|$)' && echo \"$d\" | grep -qE 'Hooks \\(1\\) +PreToolUse'",
     "test": "node --test tests/*.test.mjs && npm run validate"
   }
 }

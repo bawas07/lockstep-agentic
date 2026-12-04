@@ -1,0 +1,1236 @@
+{
+  "schemaVersion": 1,
+  "secrets": {
+    "names": [
+      ".env",
+      ".env.*",
+      ".envrc",
+      "*.pem",
+      "*.key",
+      "*.p12",
+      "*.pfx",
+      "id_rsa*",
+      "id_dsa*",
+      "id_ecdsa*",
+      "id_ed25519*",
+      ".pgpass",
+      ".pypirc",
+      ".netrc",
+      ".git-credentials",
+      ".yarnrc.yml",
+      "credentials.json",
+      "auth.json",
+      "secrets.json",
+      "secrets.yml",
+      "secrets.yaml",
+      "secrets.toml",
+      "secrets.env",
+      "*.tfvars",
+      "terraform.tfstate*",
+      ".npmrc",
+      ".vault-token"
+    ],
+    "probes": [
+      ".env",
+      ".env.local",
+      ".env.production",
+      ".envrc",
+      "id_rsa",
+      "id_ed25519",
+      "server.pem",
+      "server.key",
+      ".pgpass",
+      ".pypirc",
+      ".netrc",
+      ".git-credentials",
+      "credentials.json",
+      "auth.json",
+      "secrets.json",
+      "prod.tfvars",
+      "terraform.tfstate",
+      ".npmrc",
+      ".vault-token"
+    ],
+    "exempt": [
+      "*.example",
+      "*.sample",
+      "*.template",
+      "*.dist",
+      "*.pub"
+    ],
+    "home": [
+      "~/.ssh/**",
+      "~/.aws/credentials",
+      "~/.config/gh/hosts.yml",
+      "~/.config/glab-cli/config.yml",
+      "~/.docker/config.json",
+      "~/.kube/config",
+      "~/.npmrc",
+      "~/.git-credentials",
+      "~/.config/gcloud/**",
+      "~/.gnupg/**",
+      "~/.claude/.credentials.json",
+      "~/.cargo/credentials*",
+      "~/.gem/credentials",
+      "~/.terraform.d/credentials.tfrc.json",
+      "~/.vault-token",
+      "~/.azure/**",
+      "~/.config/hub",
+      "~/.m2/settings.xml",
+      "/proc/*/environ",
+      "~/.terraformrc",
+      "~/.s3cfg",
+      "~/.boto",
+      "~/.my.cnf",
+      "~/.config/rclone/rclone.conf",
+      "~/.password-store/**",
+      "~/.local/share/keyrings/**"
+    ],
+    "decoys": [
+      "x.json",
+      "x.yaml",
+      "x.yml",
+      "x.toml",
+      "x.txt",
+      "x.ts",
+      "x.js",
+      "x.md",
+      "x",
+      "x.py",
+      "x.go",
+      "x.lock",
+      "x.xml",
+      "x.html",
+      "x.css"
+    ],
+    "homeExempt": [],
+    "homeExemptExample": [
+      "~/.ssh/config",
+      "~/.ssh/known_hosts*",
+      "~/.ssh/authorized_keys",
+      "~/.ssh/*.pub"
+    ]
+  },
+  "tokenPrinters": [
+    {
+      "prefix": "gh auth token"
+    },
+    {
+      "prefix": "gh auth status",
+      "flags": [
+        "-t",
+        "--show-token"
+      ]
+    },
+    {
+      "prefix": "glab auth status",
+      "flags": [
+        "-t",
+        "--show-token"
+      ]
+    },
+    {
+      "prefix": "git credential fill"
+    },
+    {
+      "prefix": "git credential-store get"
+    },
+    {
+      "prefix": "gcloud auth print-access-token"
+    },
+    {
+      "prefix": "gcloud auth print-identity-token"
+    },
+    {
+      "prefix": "gcloud auth application-default print-access-token"
+    },
+    {
+      "prefix": "aws configure get",
+      "argMatch": "aws_access_key_id|aws_secret_access_key|aws_session_token|secret|token"
+    },
+    {
+      "prefix": "aws configure export-credentials"
+    },
+    {
+      "prefix": "aws ecr get-login-password"
+    },
+    {
+      "prefix": "az account get-access-token"
+    },
+    {
+      "prefix": "heroku auth:token"
+    },
+    {
+      "prefix": "npm token list"
+    },
+    {
+      "prefix": "git credential-cache get"
+    },
+    {
+      "prefix": "git credential-osxkeychain get"
+    },
+    {
+      "prefix": "git credential-manager get"
+    },
+    {
+      "prefix": "security find-generic-password",
+      "flags": [
+        "-w",
+        "-g"
+      ]
+    },
+    {
+      "prefix": "security find-internet-password",
+      "flags": [
+        "-w",
+        "-g"
+      ]
+    },
+    {
+      "prefix": "kubectl config view",
+      "flags": [
+        "--raw"
+      ]
+    },
+    {
+      "prefix": "kubectl get secret",
+      "flags": [
+        "-o",
+        "--output"
+      ],
+      "argMatch": "yaml|json|template|jsonpath|custom"
+    },
+    {
+      "prefix": "kubectl get secrets",
+      "flags": [
+        "-o",
+        "--output"
+      ],
+      "argMatch": "yaml|json|template|jsonpath|custom"
+    },
+    {
+      "prefix": "vault token lookup"
+    },
+    {
+      "prefix": "vault print token"
+    },
+    {
+      "prefix": "npm config get",
+      "argMatch": "auth|token|password|_auth"
+    },
+    {
+      "prefix": "pnpm config get",
+      "argMatch": "auth|token|password|_auth"
+    },
+    {
+      "prefix": "yarn config get",
+      "argMatch": "auth|token|password"
+    },
+    {
+      "prefix": "claude setup-token"
+    }
+  ],
+  "namesOnly": [
+    "echo",
+    "printf",
+    "ls",
+    "touch",
+    "mkdir",
+    "rmdir",
+    "rm",
+    "chmod",
+    "chown",
+    "test",
+    "[",
+    "[[",
+    "stat",
+    "file",
+    "which",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "true",
+    "false",
+    "ssh-keygen"
+  ],
+  "git": {
+    "ask": [
+      "commit",
+      "push",
+      "merge",
+      "pull",
+      "cherry-pick",
+      "revert",
+      "am",
+      "send-email",
+      "send-pack",
+      "commit-tree",
+      "update-ref",
+      "subtree",
+      "filter-branch",
+      "clone",
+      "fetch",
+      "ls-remote"
+    ],
+    "askWith": {
+      "rebase": [
+        "-x",
+        "--exec"
+      ],
+      "bisect": [
+        "run"
+      ],
+      "submodule": [
+        "foreach",
+        "update",
+        "add",
+        "sync"
+      ],
+      "difftool": [
+        "-x",
+        "--extcmd"
+      ],
+      "remote": [
+        "update"
+      ]
+    },
+    "namesOnly": [
+      "check-ignore",
+      "rm",
+      "ls-files",
+      "status",
+      "mv"
+    ],
+    "configRunKeys": [
+      "alias.*",
+      "core.fsmonitor",
+      "core.hookspath",
+      "core.sshcommand",
+      "core.pager",
+      "core.editor",
+      "core.askpass",
+      "diff.external",
+      "diff.*.command",
+      "diff.*.textconv",
+      "merge.*.driver",
+      "filter.*",
+      "credential.helper",
+      "credential.*.helper",
+      "include.path",
+      "includeif.*",
+      "sequence.editor",
+      "gpg.program",
+      "uploadpack.*",
+      "receivepack.*",
+      "pager.*",
+      "web.browser",
+      "browser.*",
+      "gpg.*.program",
+      "mergetool.*.cmd",
+      "difftool.*.cmd",
+      "remote.*.uploadpack",
+      "remote.*.receivepack",
+      "core.gitproxy",
+      "init.templatedir",
+      "submodule.*.update"
+    ]
+  },
+  "gh": {
+    "readNouns": [
+      "search",
+      "status",
+      "browse",
+      "help",
+      "version",
+      "completion"
+    ],
+    "readVerbs": [
+      "view",
+      "list",
+      "status",
+      "diff",
+      "checks",
+      "checkout",
+      "watch"
+    ]
+  },
+  "glab": {
+    "readNouns": [
+      "help",
+      "version",
+      "completion",
+      "check-update"
+    ],
+    "readVerbs": [
+      "view",
+      "list",
+      "status",
+      "diff",
+      "checkout",
+      "trace"
+    ]
+  },
+  "hubAsk": [
+    "pull-request",
+    "release",
+    "create",
+    "fork",
+    "issue",
+    "api",
+    "sync"
+  ],
+  "installs": {
+    "npm": {
+      "verbs": [
+        "install",
+        "i",
+        "ci",
+        "add",
+        "update",
+        "up",
+        "upgrade",
+        "uninstall",
+        "remove",
+        "rm",
+        "un",
+        "publish",
+        "unpublish",
+        "deprecate",
+        "dist-tag",
+        "access",
+        "owner",
+        "version",
+        "exec",
+        "x",
+        "link",
+        "rebuild",
+        "dedupe",
+        "create",
+        "init *",
+        "in",
+        "ins",
+        "inst",
+        "insta",
+        "instal",
+        "isnt",
+        "isnta",
+        "isntal",
+        "isntall",
+        "it",
+        "cit",
+        "install-test",
+        "install-ci-test",
+        "clean-install",
+        "ic",
+        "add-user",
+        "adduser",
+        "login",
+        "logout",
+        "star",
+        "unstar",
+        "audit fix"
+      ],
+      "valueFlags": [
+        "--prefix",
+        "-w",
+        "--workspace",
+        "--registry",
+        "--cache",
+        "--userconfig",
+        "--loglevel",
+        "-C"
+      ]
+    },
+    "pnpm": {
+      "verbs": [
+        "install",
+        "i",
+        "add",
+        "update",
+        "up",
+        "remove",
+        "rm",
+        "publish",
+        "dlx",
+        "link",
+        "rebuild",
+        "deploy",
+        "create"
+      ],
+      "valueFlags": [
+        "--filter",
+        "-F",
+        "-C",
+        "--dir",
+        "--registry",
+        "--reporter"
+      ]
+    },
+    "yarn": {
+      "verbs": [
+        "install",
+        "add",
+        "upgrade",
+        "up",
+        "remove",
+        "publish",
+        "dlx",
+        "npm",
+        "link",
+        "create",
+        "global"
+      ],
+      "valueFlags": [
+        "--cwd",
+        "--registry"
+      ],
+      "skip": {
+        "workspace": 1
+      },
+      "bare": true
+    },
+    "bun": {
+      "verbs": [
+        "install",
+        "i",
+        "add",
+        "update",
+        "remove",
+        "rm",
+        "publish",
+        "x",
+        "link",
+        "create"
+      ],
+      "valueFlags": [
+        "--cwd",
+        "-c",
+        "--config"
+      ]
+    },
+    "pip": {
+      "verbs": [
+        "install",
+        "download",
+        "uninstall"
+      ],
+      "valueFlags": []
+    },
+    "uv": {
+      "verbs": [
+        "add",
+        "remove",
+        "sync",
+        "lock",
+        "publish",
+        "pip install",
+        "pip sync",
+        "pip uninstall",
+        "tool install",
+        "tool run",
+        "tool upgrade"
+      ],
+      "valueFlags": [
+        "--directory",
+        "--project",
+        "--python",
+        "-p",
+        "--index",
+        "--cache-dir"
+      ],
+      "askWith": {
+        "run": [
+          "--with",
+          "--with-requirements",
+          "--with-editable"
+        ]
+      }
+    },
+    "poetry": {
+      "verbs": [
+        "add",
+        "install",
+        "update",
+        "remove",
+        "publish",
+        "lock"
+      ],
+      "valueFlags": [
+        "-C",
+        "--directory",
+        "-P",
+        "--project"
+      ]
+    },
+    "cargo": {
+      "verbs": [
+        "add",
+        "install",
+        "publish",
+        "update",
+        "remove"
+      ],
+      "valueFlags": [
+        "-Z",
+        "--manifest-path",
+        "--config"
+      ]
+    },
+    "go": {
+      "verbs": [
+        "get",
+        "install"
+      ],
+      "valueFlags": [
+        "-C"
+      ],
+      "askWith": {
+        "run": [
+          "@"
+        ]
+      }
+    },
+    "gem": {
+      "verbs": [
+        "install",
+        "update",
+        "push"
+      ],
+      "valueFlags": []
+    },
+    "bundle": {
+      "verbs": [
+        "install",
+        "add",
+        "update"
+      ],
+      "valueFlags": [],
+      "bare": true
+    },
+    "composer": {
+      "verbs": [
+        "install",
+        "require",
+        "update",
+        "remove"
+      ],
+      "valueFlags": [
+        "-d",
+        "--working-dir"
+      ]
+    },
+    "brew": {
+      "verbs": [
+        "install",
+        "upgrade",
+        "reinstall",
+        "tap"
+      ],
+      "valueFlags": []
+    },
+    "apt": {
+      "verbs": [
+        "install",
+        "upgrade"
+      ],
+      "valueFlags": []
+    },
+    "apt-get": {
+      "verbs": [
+        "install",
+        "upgrade"
+      ],
+      "valueFlags": []
+    },
+    "dnf": {
+      "verbs": [
+        "install",
+        "upgrade",
+        "update"
+      ],
+      "valueFlags": []
+    },
+    "yum": {
+      "verbs": [
+        "install",
+        "upgrade",
+        "update"
+      ],
+      "valueFlags": []
+    },
+    "apk": {
+      "verbs": [
+        "add",
+        "upgrade"
+      ],
+      "valueFlags": []
+    },
+    "conda": {
+      "verbs": [
+        "install",
+        "create",
+        "update",
+        "remove"
+      ],
+      "valueFlags": [
+        "-n",
+        "--name",
+        "-p",
+        "--prefix"
+      ]
+    },
+    "mamba": {
+      "verbs": [
+        "install",
+        "create",
+        "update",
+        "remove"
+      ],
+      "valueFlags": [
+        "-n",
+        "--name",
+        "-p",
+        "--prefix"
+      ]
+    },
+    "micromamba": {
+      "verbs": [
+        "install",
+        "create",
+        "update",
+        "remove"
+      ],
+      "valueFlags": [
+        "-n",
+        "--name",
+        "-p",
+        "--prefix"
+      ]
+    },
+    "pipx": {
+      "verbs": [
+        "install",
+        "run",
+        "upgrade"
+      ],
+      "valueFlags": []
+    },
+    "dotnet": {
+      "verbs": [
+        "add package",
+        "tool install",
+        "restore"
+      ],
+      "valueFlags": []
+    },
+    "deno": {
+      "verbs": [
+        "install",
+        "add",
+        "uninstall",
+        "remove",
+        "compile",
+        "publish"
+      ],
+      "valueFlags": [
+        "--config",
+        "-c"
+      ]
+    }
+  },
+  "alwaysAsk": [
+    "curl",
+    "wget",
+    "npx",
+    "pnpx",
+    "bunx",
+    "uvx",
+    "twine",
+    "ssh",
+    "scp",
+    "sftp",
+    "vercel",
+    "semantic-release",
+    "release-it",
+    "http",
+    "https",
+    "xh",
+    "nc",
+    "ncat",
+    "netcat",
+    "socat",
+    "telnet",
+    "ftp",
+    "lftp",
+    "mail",
+    "mailx",
+    "sendmail",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "cmd.exe",
+    "rclone"
+  ],
+  "deploy": {
+    "kubectl": [
+      "apply",
+      "delete",
+      "create",
+      "replace",
+      "patch",
+      "scale",
+      "set",
+      "edit",
+      "drain",
+      "rollout restart",
+      "rollout undo",
+      "rollout pause",
+      "rollout resume"
+    ],
+    "terraform": [
+      "apply",
+      "destroy",
+      "import",
+      "state push"
+    ],
+    "tofu": [
+      "apply",
+      "destroy",
+      "import",
+      "state push"
+    ],
+    "helm": [
+      "install",
+      "upgrade",
+      "uninstall",
+      "rollback",
+      "delete",
+      "push",
+      "pull",
+      "repo add",
+      "repo update",
+      "repo remove"
+    ],
+    "docker": [
+      "push",
+      "--push",
+      "pull",
+      "login"
+    ],
+    "podman": [
+      "push",
+      "--push",
+      "pull",
+      "login"
+    ],
+    "make": [
+      "deploy*",
+      "release*",
+      "publish*"
+    ],
+    "netlify": [
+      "deploy"
+    ],
+    "fly": [
+      "deploy"
+    ],
+    "flyctl": [
+      "deploy"
+    ],
+    "firebase": [
+      "deploy"
+    ],
+    "wrangler": [
+      "deploy",
+      "publish"
+    ],
+    "serverless": [
+      "deploy"
+    ],
+    "sls": [
+      "deploy"
+    ],
+    "eb": [
+      "deploy"
+    ],
+    "gcloud": [
+      "deploy",
+      "create",
+      "delete",
+      "update",
+      "set",
+      "cp",
+      "mv",
+      "rm",
+      "rsync",
+      "submit",
+      "publish",
+      "add-*",
+      "remove-*"
+    ],
+    "az": [
+      "deploy",
+      "create",
+      "delete",
+      "update",
+      "set",
+      "upload",
+      "start",
+      "stop",
+      "restart",
+      "add",
+      "remove"
+    ],
+    "lerna": [
+      "publish",
+      "version"
+    ],
+    "changeset": [
+      "publish"
+    ],
+    "mvn": [
+      "deploy",
+      "release:*"
+    ],
+    "gradle": [
+      "publish*",
+      "upload*"
+    ],
+    "./gradlew": [
+      "publish*",
+      "upload*"
+    ],
+    "gradlew": [
+      "publish*",
+      "upload*"
+    ],
+    "cdk": [
+      "deploy",
+      "destroy",
+      "bootstrap"
+    ],
+    "sam": [
+      "deploy",
+      "delete",
+      "publish"
+    ],
+    "pulumi": [
+      "up",
+      "destroy",
+      "update",
+      "import"
+    ],
+    "goreleaser": [
+      "release",
+      "publish"
+    ],
+    "crane": [
+      "push",
+      "copy",
+      "cp",
+      "delete",
+      "tag",
+      "mutate",
+      "append"
+    ],
+    "skopeo": [
+      "copy",
+      "delete",
+      "sync"
+    ],
+    "openssl": [
+      "s_client"
+    ],
+    "aws": [
+      "deploy",
+      "publish",
+      "put-*",
+      "create-*",
+      "delete-*",
+      "update-*",
+      "cp",
+      "mv",
+      "sync",
+      "rm",
+      "invoke",
+      "send-*",
+      "start-*",
+      "stop-*",
+      "terminate-*",
+      "run-*",
+      "execute-*",
+      "attach-*",
+      "detach-*",
+      "modify-*",
+      "register-*",
+      "deregister-*",
+      "tag-*",
+      "untag-*"
+    ],
+    "just": [
+      "deploy*",
+      "release*",
+      "publish*"
+    ],
+    "task": [
+      "deploy*",
+      "release*",
+      "publish*"
+    ],
+    "docker-compose": [
+      "push",
+      "pull"
+    ],
+    "podman-compose": [
+      "push",
+      "pull"
+    ]
+  },
+  "scripts": [
+    "deploy*",
+    "release*",
+    "publish*"
+  ],
+  "sourceAllow": [
+    "**/bin/activate",
+    "**/bin/activate.*"
+  ],
+  "mcpWriteVerbs": [
+    "add",
+    "apply",
+    "approve",
+    "archive",
+    "assign",
+    "bash",
+    "broadcast",
+    "cancel",
+    "checkout",
+    "close",
+    "comment",
+    "commit",
+    "complete",
+    "create",
+    "delete",
+    "deploy",
+    "destroy",
+    "disable",
+    "dispatch",
+    "drop",
+    "edit",
+    "enable",
+    "eval",
+    "evaluate",
+    "exec",
+    "execute",
+    "fork",
+    "grant",
+    "import",
+    "insert",
+    "install",
+    "invite",
+    "invoke",
+    "kill",
+    "label",
+    "lock",
+    "mark",
+    "merge",
+    "move",
+    "mutate",
+    "new",
+    "notify",
+    "patch",
+    "pin",
+    "post",
+    "publish",
+    "purge",
+    "push",
+    "put",
+    "release",
+    "remove",
+    "rename",
+    "reopen",
+    "reply",
+    "rerun",
+    "resolve",
+    "restore",
+    "revoke",
+    "rollback",
+    "run",
+    "save",
+    "send",
+    "set",
+    "share",
+    "shell",
+    "star",
+    "stop",
+    "submit",
+    "sync",
+    "terminate",
+    "transfer",
+    "transition",
+    "trigger",
+    "unlock",
+    "unpin",
+    "unstar",
+    "update",
+    "upload",
+    "upsert",
+    "write"
+  ],
+  "mcpPathKeys": [
+    "path",
+    "paths",
+    "file_path",
+    "filePath",
+    "filepath",
+    "filename",
+    "file",
+    "uri",
+    "source",
+    "destination",
+    "target"
+  ],
+  "askTools": [
+    "PublishPlugin",
+    "RemoteTrigger"
+  ],
+  "claudeAskFlags": [
+    "-p",
+    "--print",
+    "--bare",
+    "--safe-mode",
+    "--settings",
+    "--setting-sources",
+    "--plugin-dir",
+    "--plugin-url",
+    "--dangerously-skip-permissions",
+    "--permission-mode",
+    "--agents",
+    "--mcp-config",
+    "--allowedTools",
+    "--allowed-tools",
+    "--disallowedTools"
+  ],
+  "dataCommands": [
+    "cat",
+    "less",
+    "more",
+    "head",
+    "tail",
+    "wc",
+    "sort",
+    "uniq",
+    "cut",
+    "tr",
+    "jq",
+    "yq",
+    "diff",
+    "cmp",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "ag",
+    "ack",
+    "sed",
+    "awk",
+    "gawk",
+    "column",
+    "fold",
+    "fmt",
+    "nl",
+    "od",
+    "xxd",
+    "hexdump",
+    "strings",
+    "base64",
+    "md5sum",
+    "sha256sum",
+    "sha1sum",
+    "file",
+    "tee",
+    "man",
+    "info",
+    "help",
+    "tldr",
+    "apropos",
+    "whatis",
+    "whereis",
+    "type",
+    "pkill",
+    "pgrep",
+    "killall",
+    "kill",
+    "ps",
+    "top",
+    "htop",
+    "lsof",
+    "du",
+    "df"
+  ],
+  "stringRunners": [
+    "nix-shell",
+    "nix",
+    "tmux",
+    "screen",
+    "xterm",
+    "gnome-terminal",
+    "konsole",
+    "kitty",
+    "alacritty",
+    "docker",
+    "podman",
+    "kubectl",
+    "devcontainer",
+    "distrobox",
+    "toolbox",
+    "fakeroot",
+    "proot",
+    "docker-compose",
+    "podman-compose",
+    "nerdctl"
+  ],
+  "envLoadFlags": [
+    "--env-file",
+    "--secret",
+    "--env-from-file"
+  ],
+  "optionalInstalls": {
+    "enabled": true,
+    "commands": {
+      "go": [
+        "mod download",
+        "mod tidy"
+      ],
+      "terraform": [
+        "init"
+      ],
+      "tofu": [
+        "init"
+      ],
+      "helm": [
+        "dependency update",
+        "dependency build"
+      ],
+      "git": [
+        "lfs pull",
+        "lfs fetch"
+      ],
+      "claude": [
+        "update"
+      ]
+    }
+  },
+  "safeGitPagers": [
+    "cat",
+    "true",
+    ":",
+    "less",
+    "more",
+    "",
+    "less -R",
+    "less -FRX",
+    "less -FR"
+  ]
+}

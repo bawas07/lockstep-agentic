@@ -491,13 +491,58 @@ approval is a one-word reply.
 
 ### 8.2 Guard
 
-A small rule set enforced outside the prompt:
+A rule set enforced outside the prompt (`plugins/lockstep/guard/`). It is a
+**best-effort safety net**, not a complete wall: the real approval comes from
+the workflow (one proposed action, then the owner's yes) and Claude Code's own
+permission prompts. The guard catches the common and the obvious, and asks or
+denies when it is unsure.
 
-1. **Deny** reading, printing or committing secrets (`.env*`, keys, tokens,
-   auth files, configurable globs).
-2. **Ask** before push, merge, MR/PR creation, tracker writes, deploy and
-   publish commands (configurable list).
-3. **Fail closed**: if the guard errors or times out, the action is denied.
+1. **Deny** reading, printing, writing or committing secrets (`.env*` except
+   example files, keys, credential files under `~`, configurable globs in
+   `rules.json`).
+2. **Ask** before the actions in 8.1: commit, push, merge (local too), pull,
+   gh/glab writes, `gh api` writes, tracker writes through MCP tools, every
+   dependency install and package runner, `curl`/`wget`, deploy, release and
+   publish commands, `claude plugin disable|uninstall`, `PublishPlugin`,
+   `RemoteTrigger`, every PowerShell command, and writes to
+   `.claude/settings*.json` (file tools and Bash).
+   Writes to the installed Lockstep plugin are denied, so the guard cannot be
+   edited away by the agent. Commands that print tokens (`gh auth token`,
+   `git credential fill`, `gcloud auth print-access-token`, ...) are denied.
+3. **Fail closed** wherever the agent allows it: a crash, bad input, a missing
+   `node` or a decision that takes too long is denied.
+
+Owner decisions (issue #3): every install asks, including plain
+`npm install`/`npm ci`; local `git merge` asks; WebFetch is allowed because it
+only reads; network downloads ask (`git clone`/`fetch`/`pull`, `docker pull`,
+`gh repo clone`, `curl`/`wget`); loading a secret into a program is allowed
+(`--env-file`, `dotenv -e`, `docker build --secret src=`) while reading or
+printing it stays denied; the git `pre-push` hook is offered later by
+`lockstep-init` (#5).
+
+Owner preference: `secrets.homeExempt` in the rules lists home paths that are
+not secret for this user, for example `~/.ssh/config` and `~/.ssh/known_hosts`.
+It is empty by default (everything under `~/.ssh` is denied); `lockstep-init`
+(#5) asks about it.
+
+Owner preference: `optionalInstalls` in the rules lists commands that download
+dependencies a project already declares (`go mod download`/`tidy`,
+`terraform init`, `helm dependency update`, `git lfs pull`, `claude update`).
+It is on by default (they ask); `lockstep-init` (#5) asks whether to keep it.
+
+How it works on Claude Code (behaviour verified on 2.1.319):
+
+- A `PreToolUse` hook for Bash, Monitor, PowerShell, the file tools, Grep,
+  `PublishPlugin`, `RemoteTrigger` and MCP tools.
+- **Deny** = reason on stderr and exit 2. **Ask** = one JSON decision on
+  stdout. **Allow** = no output, because a hook "allow" would skip the user's
+  own permission prompts.
+- An `ask` prompts (Yes / No only) in every interactive permission mode,
+  including bypassPermissions and auto, and becomes a denial in `-p` mode.
+- The decision runs in a worker thread with a 10-second watchdog that denies
+  (Claude Code's own hook timeout is 30 seconds).
+- The hook command ends with a fallback that blocks with "Lockstep guard
+  failed to run" when `node` cannot start.
 
 Implementations share one rules file:
 
@@ -505,11 +550,39 @@ Implementations share one rules file:
 |---|---|
 | Claude Code | `PreToolUse` hook in the plugin's `hooks.json` |
 | Pi | A Pi extension that intercepts tool calls |
-| Any | Optional git `pre-push` hook as a last line of defence |
+| Any | Optional git `pre-push` hook, offered by `lockstep-init` |
 
-The guard inspects literal commands, chains and nested shells without running
-them. It cannot see what aliases or runtime expansion do; this is documented,
-not hidden.
+**Limits**, documented rather than hidden:
+
+- The guard reads command text; it does not run it. It follows chains,
+  grouping, `bash -c`, here-docs fed to a shell, `$(...)`, `eval`, `xargs`,
+  `find -exec`, wrappers such as `env`/`sudo`/`timeout`, and git global
+  options, `${...}` operands, unquoted here-doc bodies, `$'...'` escapes and
+  brace expansion. Globs that could name a secret are checked against known
+  secret names and against the files on disk. When the command name or a
+  git/gh/glab subcommand is decided at run time (variables, globs, aliases), it
+  asks.
+- A secret named only through a variable (`f=.env; cat $f`) is not seen.
+- A recursive search such as `grep -r KEY .` reads a `.env` file that is not
+  gitignored; the guard only sees the folder, not the files inside it.
+- PowerShell is not parsed; every PowerShell command asks.
+- Inline interpreter code (`python -c`, `node -e`, awk and sed programs) is
+  checked with patterns, which obfuscated code can avoid
+  (`getattr(os, "sys" + "tem")`, `open(".e" + "nv")`).
+- Commands that run other programs by name are followed for the common runners
+  (`uv run`, `poetry run`, `pnpm exec`, `nix-shell --run`, `tmux`, `docker exec`,
+  `at`, `strace`, ...); unknown runners are not (`nodemon --exec`,
+  `concurrently "..."`, `expect -c`).
+- `printenv` and `env` print tokens that are already in the environment.
+- Creating a symlink and writing through it in the same command is not
+  followed.
+- A script or program can still do anything it likes inside. `bash script.sh`
+  asks, but `./script.sh` or `npm test` run whatever the script contains.
+- A hook that exceeds Claude Code's own timeout lets the tool run; this cannot
+  be changed from inside a hook. The internal watchdog answers well before
+  that.
+- Claude Code skips plugin hooks with `--bare` or `--safe-mode`, and a host
+  that answers permission prompts automatically defeats `ask`.
 
 ---
 
