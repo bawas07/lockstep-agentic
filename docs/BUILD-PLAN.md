@@ -1,7 +1,7 @@
 # Lockstep Agentic build plan: Claude Code
 
 Status: draft, for owner review.
-Scope: the Claude Code plugin described in [DESIGN.md](../DESIGN.md). Pi gets
+Scope: the Claude Code plugin described in [DESIGN.md](../DESIGN.md). oh-my-pi gets
 its own plan after this one is done.
 
 ## How we build it
@@ -162,7 +162,7 @@ that use them.
 ### Later
 
 - 14. Asana and Jira adapters.
-- Pi support: separate plan after confirming DESIGN section 12 items.
+- oh-my-pi (`omp`) support: separate plan after confirming DESIGN section 12 items (owner decision 2026-12-05: oh-my-pi instead of plain Pi).
 
 ## Things to confirm along the way
 
@@ -196,4 +196,4 @@ that use them.
 
 ## Not in this plan
 
-Pi support, Asana/Jira adapters, publishing to a public marketplace.
+oh-my-pi support, Asana/Jira adapters, publishing to a public marketplace.
