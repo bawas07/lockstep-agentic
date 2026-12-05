@@ -1,0 +1,63 @@
+// Checks on the entry skill (issue #4): the templates it names exist, the hard
+// rules come first, it stays within its token budget, and the eval gate logic.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { gate } from "../scripts/eval.mjs";
+
+const PLUGIN = fileURLToPath(new URL("../plugins/lockstep", import.meta.url));
+const SKILL = readFileSync(`${PLUGIN}/skills/lockstep/SKILL.md`, "utf8");
+
+test("every template the skill names exists", () => {
+  const m = SKILL.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/`\s*\(([^)]+)\)/);
+  assert.ok(m, "the skill should list its templates after ${CLAUDE_PLUGIN_ROOT}/templates/");
+  const names = m[1].split(",").map((s) => s.trim()).filter(Boolean);
+  assert.ok(names.length >= 7, `expected the 7 templates, got ${names}`);
+  for (const n of names) assert.ok(existsSync(`${PLUGIN}/templates/${n}.md`), `missing templates/${n}.md`);
+  for (const r of [...SKILL.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map((x) => x[1].replace(/[.)]+$/, ""))) {
+    assert.ok(existsSync(`${PLUGIN}/${r}`), `missing ${r}`);
+  }
+});
+
+test("the hard rules come first, so they survive compaction", () => {
+  const rules = SKILL.indexOf("## Hard rules");
+  assert.ok(rules !== -1 && rules < 1500, "Hard rules section must be near the top");
+  for (const line of ["Proposed next action:", "Risk tier: T<n>", "$ARGUMENTS"]) assert.ok(SKILL.includes(line), line);
+});
+
+// "lockstep   ~70   ~2.4k" -> [70, 2400]
+export function parseTokens(row) {
+  return [...row.matchAll(/~?(\d+(?:\.\d+)?)(k?)(?=\s|$)/g)].map((m) => Number(m[1]) * (m[2] ? 1000 : 1));
+}
+
+test("parseTokens reads k suffixes", () => {
+  assert.deepEqual(parseTokens("  lockstep         ~70      ~2.4k"), [70, 2400]);
+  assert.deepEqual(parseTokens("  big   ~1.2k   ~48k"), [1200, 48000]);
+});
+
+test("token budget: always-on <= 150, on-invoke <= 5000", () => {
+  const r = spawnSync("claude", ["--plugin-dir", PLUGIN, "plugin", "details", "lockstep"], { encoding: "utf8", timeout: 60000 });
+  if (r.error) return; // claude not installed: covered by npm run validate
+  const row = r.stdout.split("\n").find((l) => /^\s*lockstep\s+~?\d/.test(l));
+  assert.ok(row, `no lockstep row in:\n${r.stdout}`);
+  const [always, onInvoke] = parseTokens(row);
+  assert.ok(always <= 150, `always-on ${always}`);
+  assert.ok(onInvoke <= 5000, `on-invoke ${onInvoke}`);
+});
+
+test("eval gate: deterministic graders need every run, judged ones 2 of 3", () => {
+  const run = (pass) => ({ graders: [{ name: "no-edit", passed: pass[0] }, { name: "plan", passed: pass[1] }] });
+  const result = (runs) => ({ cases: [{ name: "c", graders: [{ name: "no-edit", type: "tool_used" }, { name: "plan", type: "llm" }], arms: { with: runs } }] });
+  assert.deepEqual(gate(result([run([true, true]), run([true, false]), run([true, true])])), []);
+  assert.equal(gate(result([run([true, true]), run([false, true]), run([true, true])]))[0].grader, "no-edit");
+  assert.equal(gate(result([run([true, false]), run([true, false]), run([true, true])]))[0].grader, "plan");
+  // a grader missing from a run counts as failed
+  assert.equal(gate(result([{ graders: [{ name: "plan", passed: true }] }, run([true, true]), run([true, true])]))[0].grader, "no-edit");
+  // a run error fails
+  assert.ok(gate(result([run([true, true]), { ...run([true, true]), error: "max turns" }, run([true, true])])).some((f) => f.type === "error"));
+  // zero runs fail; zero cases fail
+  assert.ok(gate(result([])).length > 0);
+  assert.equal(gate({ cases: [] })[0].grader, "(no cases)");
+});
