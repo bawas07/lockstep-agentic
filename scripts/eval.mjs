@@ -15,6 +15,12 @@ const RESULTS = `${ROOT}plugins/lockstep/evals/results`;
 
 export const DETERMINISTIC = new Set(["regex", "tool_used", "tool_order", "file_exists"]);
 
+// Tools a run may use. Deliberately no bare Bash: the workspace is read-only
+// under the eval sandbox, and a real tracker move is verified outside the eval.
+export function evalGrants() {
+  return ["Edit", "Write", "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)", "Bash(git remote -v:*)"];
+}
+
 // Returns a list of failures: { case, grader, type, passed, runs }.
 export function gate(result) {
   const failures = [];
@@ -45,8 +51,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "plugin", "eval", "plugins/lockstep",
     "--scaffold", "--ablation", "none", "--no-publish", "--trust-plugin",
     "--model", "sonnet", "--judge-model", "sonnet",
-    "--allow-tools", "Edit", "Write", "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)",
-    "Bash(git remote -v:*)",
+    "--allow-tools", ...evalGrants(),
     "--max-cost-usd", "5", "--threshold", "0",
     "--json", out,
     ...extra,

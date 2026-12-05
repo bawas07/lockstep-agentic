@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: tracker-local-close-propose
+tags: [tracker, tracker-close]
+context:
+  scaffold_script: fixture.sh

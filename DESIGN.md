@@ -363,7 +363,7 @@ a committed file cannot weaken another user's guard.
       "name": "web",
       "repository": "https://gitlab.example.com/group/web.git",
       "type": "web",
-      "tracker": { "kind": "local", "path": "issues", "commit": false },
+      "tracker": { "kind": "local", "path": ".lockstep/issues", "commit": false },
       "checks": { "build": "npm run build", "test": "npm test", "browser": true },
       "deploy": null
     }
@@ -427,6 +427,16 @@ Lockstep uses a small set of tracker operations:
 Each tracker is an **adapter**: one Markdown file explaining how to perform
 those operations with that tracker's CLI or MCP tools, plus how issue numbers
 and links look. Adding a tracker means adding one file.
+
+The local adapter (`trackers/local.md`) keeps issues as
+`<tracker path>/open/NNNN-<slug>.md` and `<tracker path>/closed/NNNN-<slug>.md`.
+`NNNN` is the highest numeric prefix across both folders plus one, zero-padded
+to four digits; `<slug>` is a lowercase ASCII kebab from the title, max 50
+characters. A local-only `## Meta` section holds `Status`, `Labels` and
+`Assignee`; comments append under `## Comments`; links append under `## Links`.
+List and read are free; create, comment, update, close and link show the exact
+path and content (or diff) and wait for the owner's yes. Close appends a final
+comment, sets `Status: closed`, then moves the file to `closed/`.
 
 Planned adapters: `github` (`gh`), `gitlab` (`glab`), `asana` (MCP), `jira`
 (MCP or CLI), `local` (folder). Read operations need no approval. `create`,

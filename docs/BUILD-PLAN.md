@@ -100,7 +100,15 @@ before writing that file, and a project config cannot change them.
   - Evals: on each fixture, init detects the components and asks the state
     question; it writes nothing before approval.
 
-### 6. Local tracker adapter (T1)
+### 6. Local tracker adapter (T2, reclassified)
+
+Part done: `trackers/local.md`, entry-skill routing, and the create-propose,
+create-approved and close-propose evals. The close-approved move (and a real
+`mv`) is deferred: with Bash granted, `claude plugin eval` runs shell commands
+under a sandbox that denies writes under `/tmp`, where the eval workspace lives,
+so `mv` fails with a read-only filesystem and file tools cannot delete. Verify
+the move manually with `claude --plugin-dir ... -p`; the close-propose eval and
+the adapter contract test remain in CI.
 
 - `trackers/local.md` with the seven operations from DESIGN 6.5, numbering,
   open/closed folders.
