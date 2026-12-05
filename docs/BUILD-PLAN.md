@@ -141,6 +141,11 @@ stops for approval. `plugin details` shows `Agents (1)` from the default folder.
 
 ### 9. Review (T2)
 
+Status: done. `lockstep-review` writes the brief and diff, launches a fresh
+read-only `lockstep-reviewer`, verifies and buckets findings, writes the report
+from the template, and tracks the fix-loop cap. The reviewer has no Bash: the
+skill runs `git diff`/checks and records `not run` when a command is unavailable.
+
 - `lockstep-review` skill and `agents/lockstep-reviewer.md` (read-only tools,
   model and effort per config), must-fix / should-fix output, finding
   verification.
@@ -191,7 +196,7 @@ stops for approval. `plugin details` shows `Agents (1)` from the default folder.
 | `ask` hook decisions in auto mode | 3 | Confirmed on 2.1.319: `ask` prompts in every interactive mode (Yes/No only) and becomes a denial in `-p`. See DESIGN 8.2. |
 | `claude plugin eval` case format and cost per run | 4 | Confirmed, see "Eval conventions" below. Measured on Sonnet, agent + judge: about $0.05–0.10 per run; the 4 intake cases × 3 runs cost $0.89. |
 | Does the skill load by itself in a project with `.lockstep/`? | 4 | No: 0 of 3 runs loaded it from the description alone (case `evals/intake/lockstep-project`, tag `activation`). Owner decision: a SessionStart hook loads Lockstep in initialised projects. Done in #19: 3 of 3 runs now load the skill (direct `tool_used Skill` check). Only the folder Claude Code starts in counts (or `LOCKSTEP_ROOT`); `lockstep-init` (#5) adds an `AGENTS.md` block and a `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent. |
-| Plugin agent namespace, `model`/`effort` frontmatter | 9 | Namespace and default-folder loading verified in #8 (`Agents (1)`, `lockstep-critic` launched); `model`/`effort` frontmatter still open for #9. |
+| Plugin agent namespace, `model`/`effort` frontmatter | 9 | Verified in #8/#9: default-folder loading (`Agents (2)`), both agents launch, and the Agent call accepts `model: sonnet` (the subagent ran as sonnet). No `effort` parameter is exposed; the report records `effort: model default (not settable)` and asks the owner when that is below `minEffort`. Agent frontmatter `model`/`effort` is not relied on. |
 
 ## Eval conventions (from #4)
 

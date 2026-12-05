@@ -331,6 +331,7 @@ Questions, in order:
     open/<n>-<slug>.md
     closed/<n>-<slug>.md
   plans/            draft plans used for the plan critique (state, before approval)
+  reviews/          review briefs, diffs and reports (state)
 
 ~/.config/lockstep/config.json        per-user guard preferences
                                       ($XDG_CONFIG_HOME is respected)

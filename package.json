@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "validate": "claude plugin validate --strict . && claude plugin validate --strict plugins/lockstep && d=$(claude --plugin-dir plugins/lockstep plugin details lockstep) && echo \"$d\" | grep -qE 'Skills \\([0-9]+\\) +(.*, )?lockstep(,|$)' && echo \"$d\" | grep -E '^ *Agents \\(1\\) ' | grep -q lockstep-critic && echo \"$d\" | grep -E '^ *Hooks \\(2\\) ' | grep -q PreToolUse && echo \"$d\" | grep -E '^ *Hooks \\(2\\) ' | grep -q SessionStart",
+    "validate": "claude plugin validate --strict . && claude plugin validate --strict plugins/lockstep && d=$(claude --plugin-dir plugins/lockstep plugin details lockstep) && echo \"$d\" | grep -qE 'Skills \\([0-9]+\\) +(.*, )?lockstep(,|$)' && echo \"$d\" | grep -E '^ *Agents \\(2\\) ' | grep -q lockstep-critic && echo \"$d\" | grep -E '^ *Agents \\(2\\) ' | grep -q lockstep-reviewer && echo \"$d\" | grep -E '^ *Hooks \\(2\\) ' | grep -q PreToolUse && echo \"$d\" | grep -E '^ *Hooks \\(2\\) ' | grep -q SessionStart",
     "test": "node --test tests/*.test.mjs && npm run validate",
     "eval": "node scripts/eval.mjs"
   }
