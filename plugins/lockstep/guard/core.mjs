@@ -325,6 +325,41 @@ function isClaudeSettings(p) {
   return /^settings(\.local)?\.json$/.test(basename(p)) && basename(dirname(p)) === ".claude";
 }
 
+// The per-user guard preferences. Writing them can relax the guard, so an agent
+// must get the owner's approval first; lockstep-init does this after the yes.
+function lockstepUserConfigPath(ctx) {
+  const base = ctx.xdgConfigHome || join(ctx.home, ".config");
+  return join(base, "lockstep", "config.json");
+}
+
+function isLockstepUserConfig(p, ctx) {
+  return p === lockstepUserConfigPath(ctx);
+}
+
+const trimSlash = (p) => p.replace(/[\\/]+$/, "");
+
+function sourceCouldReplaceConfig(source) {
+  const base = basename(source);
+  if (base === "config.json") return true;
+  if (!/[*?[{]/.test(base)) return false;
+  for (const pattern of braceExpand(base, 1000)) {
+    try {
+      // braceExpand handles comma alternatives; ranges such as {a..z} stay
+      // unresolved, so ask instead of guessing whether they can name config.json.
+      if (pattern.includes("{")) return true;
+      if (shellGlobToRe(pattern).test("config.json")) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isLockstepUserConfigDir(p, ctx) {
+  const dir = dirname(lockstepUserConfigPath(ctx));
+  return trimSlash(p) === trimSlash(dir) || trimSlash(p) === trimSlash(realOf(dir));
+}
+
 function isGitControl(p, ctx) {
   const parts = p.split("/");
   const gi = parts.lastIndexOf(".git");
@@ -350,6 +385,16 @@ function protectedWrite(text, ctx, cwd, { copyDest = false, sources = [], ancest
     }
   }
   if (isClaudeSettings(p) || (abs && isClaudeSettings(abs))) return ask(`writing "${text}" can change permissions or hooks; it needs the owner's approval`);
+  if (isLockstepUserConfig(p, ctx) || (abs && isLockstepUserConfig(abs, ctx))) {
+    return ask(`writing "${text}" changes the Lockstep guard preferences; it needs the owner's approval`);
+  }
+  if (
+    copyDest &&
+    (isLockstepUserConfigDir(p, ctx) || (abs && isLockstepUserConfigDir(abs, ctx))) &&
+    sources.some(sourceCouldReplaceConfig)
+  ) {
+    return ask(`copying "${text}" into the Lockstep guard preferences folder can replace config.json; it needs the owner's approval`);
+  }
   if (copyDest && basename(p) === ".claude" && sources.some((s) => /^settings(\.local)?\.json$/.test(basename(s)))) {
     return ask(`copying settings into "${text}" can change permissions or hooks; it needs the owner's approval`);
   }

@@ -2,8 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render, runGuard } from "../plugins/lockstep/guard/hook-lib.mjs";
 
@@ -14,13 +15,29 @@ const NODE_DIR = dirname(process.execPath);
 
 const input = (tool_name, tool_input) => JSON.stringify({ tool_name, tool_input, cwd: "/tmp", hook_event_name: "PreToolUse" });
 
-function shipped(stdin, path = `${NODE_DIR}:/usr/bin:/bin`) {
+function shipped(stdin, path = `${NODE_DIR}:/usr/bin:/bin`, extraEnv = {}) {
   return spawnSync("/bin/sh", ["-c", COMMAND], {
     input: stdin,
-    env: { PATH: path, CLAUDE_PLUGIN_ROOT: PLUGIN, HOME: process.env.HOME },
+    env: { PATH: path, CLAUDE_PLUGIN_ROOT: PLUGIN, HOME: process.env.HOME, ...extraEnv },
     encoding: "utf8",
     timeout: 20000,
   });
+}
+
+function withTemp(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "lockstep-hook-"));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function writeUserConfig(dir, value) {
+  const file = join(dir, "cfg", "lockstep", "config.json");
+  mkdirSync(join(dir, "cfg", "lockstep"), { recursive: true });
+  writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+  return file;
 }
 
 test("shipped command: allow prints nothing and exits 0", () => {
@@ -100,3 +117,54 @@ test("render: only ask writes JSON; allow writes nothing; deny exits 2", () => {
   assert.equal(render({ kind: "deny", reason: "x" }).stdout, "");
   assert.match(render({ kind: "ask", reason: "x" }).stdout, /"permissionDecision":"ask"/);
 });
+
+// ---- Issue #5: per-user guard preferences ----
+
+test("shipped command: user homeExempt allows a home file and still denies a key", () =>
+  withTemp((dir) => {
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    writeUserConfig(dir, { schemaVersion: 1, guard: { secrets: { homeExempt: ["~/.ssh/config"] } } });
+    assert.equal(shipped(input("Bash", { command: "cat ~/.ssh/config" }), undefined, env).stdout, "");
+    const denied = shipped(input("Bash", { command: "cat ~/.ssh/id_rsa" }), undefined, env);
+    assert.equal(denied.status, 2);
+    assert.match(denied.stderr, /secret/);
+  }));
+
+test("shipped command: optionalInstalls.enabled false allows a declared download", () =>
+  withTemp((dir) => {
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    writeUserConfig(dir, { schemaVersion: 1, guard: { optionalInstalls: { enabled: false } } });
+    assert.equal(shipped(input("Bash", { command: "go mod download" }), undefined, env).stdout, "");
+  }));
+
+test("shipped command: optionalInstalls.enabled true still asks", () =>
+  withTemp((dir) => {
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    writeUserConfig(dir, { schemaVersion: 1, guard: { optionalInstalls: { enabled: true } } });
+    const r = shipped(input("Bash", { command: "go mod download" }), undefined, env);
+    assert.equal(r.status, 0);
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+  }));
+
+test("shipped command: a malformed user config falls back to the strict defaults", () =>
+  withTemp((dir) => {
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    writeUserConfig(dir, "{nope");
+    const allowed = shipped(input("Bash", { command: "git status" }), undefined, env);
+    assert.equal(allowed.status, 0);
+    assert.equal(allowed.stdout, "");
+    assert.match(allowed.stderr, /ignoring .*invalid JSON/);
+    assert.equal(shipped(input("Bash", { command: "cat ~/.ssh/id_rsa" }), undefined, env).status, 2);
+  }));
+
+test("shipped command: writing the user config asks, via Write and via a redirect", () =>
+  withTemp((dir) => {
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    const file = join(dir, "cfg", "lockstep", "config.json");
+    for (const stdin of [input("Write", { file_path: file }), input("Bash", { command: `echo '{}' > ${file}` })]) {
+      const r = shipped(stdin, undefined, env);
+      assert.equal(r.status, 0);
+      assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+      assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /guard preferences/);
+    }
+  }));

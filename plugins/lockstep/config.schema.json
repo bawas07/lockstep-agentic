@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bawas07/lockstep-agentic/plugins/lockstep/config.schema.json",
+  "title": "Lockstep project configuration (.lockstep/config.json)",
+  "description": "Schema version 1. guard/config.mjs validates the same shape without dependencies; keep the two in step. Per-user guard preferences live in ~/.config/lockstep/config.json (or $XDG_CONFIG_HOME), not here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "state",
+    "components",
+    "delivery",
+    "knowledge",
+    "limits",
+    "review",
+    "agents"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dir",
+        "commit"
+      ],
+      "properties": {
+        "dir": {
+          "const": ".lockstep"
+        },
+        "commit": {
+          "type": "boolean",
+          "description": "true: the state folder is committed and shared; false: it is gitignored and private to this machine."
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "delivery": {
+      "$ref": "#/$defs/delivery"
+    },
+    "knowledge": {
+      "$ref": "#/$defs/knowledge"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "review": {
+      "$ref": "#/$defs/review"
+    },
+    "agents": {
+      "$ref": "#/$defs/agents"
+    }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "tracker",
+        "checks"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "api",
+            "web",
+            "mobile",
+            "cli",
+            "library",
+            "infra",
+            "other"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path to the component inside this project (relative).",
+          "pattern": "^(?![A-Za-z]:)(?![\\\\/])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+$"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Another repository or a URL, for a multi-repo system."
+        },
+        "tracker": {
+          "$ref": "#/$defs/tracker"
+        },
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "deploy": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/deploy"
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "path"
+          ],
+          "not": {
+            "required": [
+              "repository"
+            ]
+          }
+        },
+        {
+          "required": [
+            "repository"
+          ],
+          "not": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ]
+    },
+    "tracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "local",
+            "github",
+            "gitlab",
+            "asana",
+            "jira",
+            "none"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Local tracker folder. Only for kind \"local\"."
+        },
+        "commit": {
+          "type": "boolean",
+          "description": "Whether the local tracker folder is committed. Only for kind \"local\"."
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project or repository identifier for a hosted tracker."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "local"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "path",
+              "commit"
+            ],
+            "not": {
+              "required": [
+                "project"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "asana",
+                  "jira"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "project"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "commit"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "commit"
+                  ]
+                },
+                {
+                  "required": [
+                    "project"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "typecheck": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test": {
+          "type": "string",
+          "minLength": 1
+        },
+        "e2e": {
+          "type": "string",
+          "minLength": 1
+        },
+        "browser": {
+          "type": "boolean"
+        }
+      }
+    },
+    "deploy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environments"
+      ],
+      "properties": {
+        "environments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rollback": {
+          "type": "string",
+          "minLength": 1
+        },
+        "postCheck": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseBranch",
+        "branchPattern",
+        "prStyle",
+        "mergeStyle",
+        "requirePipeline"
+      ],
+      "properties": {
+        "baseBranch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "branchPattern": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prStyle": {
+          "enum": [
+            "draft",
+            "ready"
+          ],
+          "description": "Open the MR/PR as a draft or ready for review."
+        },
+        "mergeStyle": {
+          "enum": [
+            "squash",
+            "merge",
+            "rebase"
+          ]
+        },
+        "requirePipeline": {
+          "type": "boolean"
+        }
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "none",
+            "wiki",
+            "docs"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wiki",
+                  "docs"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "t1_max_changed_lines",
+        "max_fix_loops"
+      ],
+      "properties": {
+        "t1_max_changed_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_fix_loops": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minEffort",
+        "forbidden",
+        "rank"
+      ],
+      "properties": {
+        "minEffort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "forbidden": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "rank": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Acceptable reviewer models, strongest first. Empty means no model qualifies and the agent asks the owner."
+        }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claude",
+        "pi"
+      ],
+      "properties": {
+        "claude": {
+          "type": "boolean"
+        },
+        "pi": {
+          "type": "boolean",
+          "description": "The Pi family, including oh-my-pi. Its guard and reviewer arrive in the oh-my-pi phase."
+        }
+      }
+    }
+  }
+}

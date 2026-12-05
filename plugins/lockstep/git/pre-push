@@ -1,0 +1,13 @@
+#!/bin/sh
+# lockstep managed pre-push hook (v1)
+# The owner approves every push. A real terminal is required; no terminal refuses.
+if ! ( : </dev/tty ) 2>/dev/null; then
+  echo "Lockstep: pushing needs the owner's approval at a terminal. Refusing (no terminal)." >&2
+  exit 1
+fi
+exec 3</dev/tty
+printf 'Lockstep: push needs your explicit approval. Type "yes" to allow this push: ' >/dev/tty
+read -r answer <&3
+[ "$answer" = "yes" ] && exit 0
+echo "Lockstep: push refused." >&2
+exit 1

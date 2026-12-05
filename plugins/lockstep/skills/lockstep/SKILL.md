@@ -1,6 +1,6 @@
 ---
 name: lockstep
-description: Lockstep Agentic workflow entry point. Use only when the user types /lockstep or the project root has a .lockstep/ folder; not for general planning or review requests.
+description: Lockstep Agentic workflow entry point. Use when the user types /lockstep, the project root has a .lockstep/ folder, or the project instructions (AGENTS.md/CLAUDE.md) tell you to load it; not for general planning or review requests.
 argument-hint: "[task, question or issue]"
 ---
 

@@ -304,7 +304,9 @@ Questions, in order:
 5. **Deploy** per component: none, or environments (staging, production),
    deploy command or pipeline, rollback command, post-deploy check.
 6. **Knowledge sink**: none, wiki path, or docs path.
-7. **Agents**: Claude Code, oh-my-pi, or both. Installs the guard and reviewer for each.
+7. **Agents**: Claude Code, oh-my-pi, or both. Claude Code installs the guard and
+   reviewer now; oh-my-pi records the choice and gets its guard and reviewer in
+   the oh-my-pi phase.
 8. **Reviewer strength**: which models count as strong enough to review.
 
 ### 6.2 Files
@@ -318,11 +320,19 @@ Questions, in order:
   issues/            only when the tracker is "local"
     open/<n>-<slug>.md
     closed/<n>-<slug>.md
+
+~/.config/lockstep/config.json        per-user guard preferences
+                                      ($XDG_CONFIG_HOME is respected)
 ```
 
 Whether the whole folder (state and local issues) is committed or gitignored is
 asked during init and stored in `config.json`; init writes the matching
 `.gitignore` entries.
+
+The user config is the only place that may relax the guard (`secrets.homeExempt`,
+`optionalInstalls.enabled`). It is per-user, never committed, and the guard asks
+before anything writes it; a project config cannot change those preferences, so
+a committed file cannot weaken another user's guard.
 
 ### 6.3 Config sketch
 
@@ -351,9 +361,9 @@ asked during init and stored in `config.json`; init writes the matching
     },
     {
       "name": "web",
-      "path": "frontend",
+      "repository": "https://gitlab.example.com/group/web.git",
       "type": "web",
-      "tracker": { "kind": "gitlab", "project": "group/web" },
+      "tracker": { "kind": "local", "path": "issues", "commit": false },
       "checks": { "build": "npm run build", "test": "npm test", "browser": true },
       "deploy": null
     }
@@ -361,6 +371,7 @@ asked during init and stored in `config.json`; init writes the matching
   "delivery": {
     "baseBranch": "develop",
     "branchPattern": "{type}/{issue}-{slug}",
+    "prStyle": "ready",
     "mergeStyle": "squash",
     "requirePipeline": true
   },
@@ -372,6 +383,23 @@ asked during init and stored in `config.json`; init writes the matching
     "rank": ["sonnet", "opus"]
   },
   "agents": { "claude": true, "pi": true }
+}
+```
+
+Each component uses exactly one of `path` (inside this project) or
+`repository` (another repository or a URL). A `local` tracker records its folder
+`path` and whether that folder is `commit`ted; hosted trackers record `project`.
+`delivery.prStyle` is `draft` or `ready`.
+
+The user config holds only the guard preferences:
+
+```json
+{
+  "schemaVersion": 1,
+  "guard": {
+    "secrets": { "homeExempt": ["~/.ssh/config", "~/.ssh/known_hosts*"] },
+    "optionalInstalls": { "enabled": true }
+  }
 }
 ```
 
@@ -507,8 +535,11 @@ denies when it is unsure.
    `RemoteTrigger`, every PowerShell command, and writes to
    `.claude/settings*.json` (file tools and Bash).
    Writes to the installed Lockstep plugin are denied, so the guard cannot be
-   edited away by the agent. Commands that print tokens (`gh auth token`,
-   `git credential fill`, `gcloud auth print-access-token`, ...) are denied.
+   edited away by the agent. Writes to the per-user guard preferences
+   (`~/.config/lockstep/config.json`, `$XDG_CONFIG_HOME` respected) ask, so the
+   agent can only relax the guard with the owner's approval. Commands that print
+   tokens (`gh auth token`, `git credential fill`,
+   `gcloud auth print-access-token`, ...) are denied.
 3. **Fail closed** wherever the agent allows it: a crash, bad input, a missing
    `node` or a decision that takes too long is denied.
 
@@ -643,8 +674,12 @@ lockstep-agentic/
     agents/lockstep-critic.md
     trackers/{github,gitlab,asana,jira,local}.md
     templates/{issue,plan,status,decision,lesson,review-report,deploy-checklist}.md
+    config.schema.json
     guard/rules.json
     guard/core.mjs
+    guard/config.mjs
+    init/managed.mjs
+    git/pre-push
     hooks/hooks.json            (Claude Code)
     omp/extension.ts            (oh-my-pi guard and activation)
     omp/agents/                 (oh-my-pi reviewer definitions)
