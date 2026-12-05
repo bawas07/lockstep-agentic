@@ -52,6 +52,7 @@ export const SPEC = {
     uniqueLines: [
       "Active skill: lockstep",
       "Reload after context shift: required",
+      "Branch:",
       "Active issue:",
       "Component:",
       "Stage: intake | plan | build | review | verify | deploy | retro",

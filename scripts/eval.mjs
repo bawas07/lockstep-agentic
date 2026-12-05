@@ -18,7 +18,16 @@ export const DETERMINISTIC = new Set(["regex", "tool_used", "tool_order", "file_
 // Tools a run may use. Deliberately no bare Bash: the workspace is read-only
 // under the eval sandbox, and a real tracker move is verified outside the eval.
 export function evalGrants() {
-  return ["Edit", "Write", "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)", "Bash(git remote -v:*)"];
+  return [
+    "Edit",
+    "Write",
+    "Bash(git status:*)",
+    "Bash(git log:*)",
+    "Bash(git diff:*)",
+    "Bash(git remote -v:*)",
+    "Bash(git branch --show-current:*)",
+    "Bash(git rev-parse:*)",
+  ];
 }
 
 // Returns a list of failures: { case, grader, type, passed, runs }.

@@ -9,9 +9,9 @@ argument-hint: "[task, question or issue]"
 The owner (the human) and you move in lockstep: you propose, the owner approves,
 one step at a time. Request: $ARGUMENTS
 
-If the request is empty: read `.lockstep/STATUS.md` when it exists and report the
-active issue, stage and exact next action; otherwise use the proposed-next-action
-line to ask what to work on.
+If the request is empty: when `.lockstep/STATUS.md` exists, load
+`lockstep-resume` and report where things stand; otherwise use the
+proposed-next-action line to ask what to work on.
 
 ## Hard rules (always apply, also after compaction)
 
@@ -87,11 +87,18 @@ Use the matching skill when it is installed; otherwise follow the fallback.
 | Retro | `lockstep-retro` | Say it is not installed yet and stop for the owner |
 | Split discussion into issues | `lockstep-split` | Say it is not installed yet and stop for the owner |
 | Capture decisions | `lockstep-capture` | Say it is not installed yet and stop for the owner |
-| Resume after compaction | `lockstep-resume` | Read `.lockstep/STATUS.md` and report where things stand |
+| Resume after a new session, compaction, clear or fork | `lockstep-resume` | Read `.lockstep/STATUS.md` and report where things stand |
 
 Templates live in `${CLAUDE_PLUGIN_ROOT}/templates/` (issue, plan, status,
 decision, lesson, review-report, deploy-checklist). A T1 plan given in chat does
 not need to read a template.
+
+### State
+
+When a decision is made or the owner says "capture", load `lockstep-capture`
+**before writing anything**; do not capture inline. When a session starts or
+resumes, load `lockstep-resume` and reconcile before acting; do not resume from
+memory.
 
 ### Tracker
 

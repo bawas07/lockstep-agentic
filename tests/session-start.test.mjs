@@ -49,7 +49,7 @@ test("project with .lockstep/ in the current folder: context tells the agent to 
     const text = out.hookSpecificOutput.additionalContext;
     assert.match(text, /load the `lockstep` skill/);
     assert.ok(text.includes(p), "names the project folder");
-    assert.doesNotMatch(text, /resumed, compacted or forked/);
+    assert.match(text, /load the `lockstep-resume` skill/);
   }));
 
 test("no .lockstep/: no output, exit 0", () =>
@@ -91,15 +91,13 @@ test("a worktree-style .git file does not matter: only .lockstep/ in the current
     assert.equal(findLockstepRoot(p, {}), p);
   }));
 
-test("resume, compact and fork add the reload instruction; startup and clear do not", () =>
+test("startup, resume, compact, clear and fork load lockstep-resume", () =>
   withTemp((dir) => {
     const p = project(dir);
-    for (const source of ["resume", "compact", "fork"]) {
-      assert.match(activationContext({ cwd: p, source }), /resumed, compacted or forked/, source);
+    for (const source of ["resume", "compact", "clear", "fork"]) {
+      assert.match(activationContext({ cwd: p, source }), /load the `lockstep-resume` skill/, source);
     }
-    for (const source of ["startup", "clear"]) {
-      assert.doesNotMatch(activationContext({ cwd: p, source }), /resumed, compacted or forked/, source);
-    }
+    assert.match(activationContext({ cwd: p, source: "startup" }), /load the `lockstep-resume` skill/);
   }));
 
 test("missing cwd in the input falls back to the process folder", () =>
@@ -123,7 +121,7 @@ test("the launch folder (CLAUDE_PROJECT_DIR) decides, not the agent's current fo
     // The agent ran `cd src`; /clear or compaction then reports cwd = proj/src.
     const r = runHook(JSON.stringify({ cwd: join(p, "src"), source: "compact" }), { cwd: dir, env: { CLAUDE_PROJECT_DIR: p } });
     const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-    assert.match(text, /resumed, compacted or forked/);
+    assert.match(text, /load the `lockstep-resume` skill/);
     // Reverse: launched elsewhere, the agent later cd'd into a Lockstep project: no activation.
     const other = join(dir, "other");
     mkdirSync(other);

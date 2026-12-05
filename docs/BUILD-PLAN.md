@@ -117,6 +117,10 @@ the adapter contract test remain in CI.
 
 ### 7. State skills: `lockstep-resume`, `lockstep-capture` (T2)
 
+Status: done. Resume is read-only and reports conflicts; capture writes only
+`.lockstep/` (newest-last decisions, `D-<max+1>`, open questions on the STATUS
+line). SessionStart routes resume/compact/clear/fork to `lockstep-resume`.
+
 - Resume protocol (DESIGN 7.3) and capture rules (DESIGN 5).
 - Acceptance (evals):
   - Fixture with a `STATUS.md` at stage "review" → agent reports the issue,

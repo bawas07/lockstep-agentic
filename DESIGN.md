@@ -271,6 +271,13 @@ work.
   `DECISIONS.md` (date, decision, rejected alternatives, why). Open questions go
   to `STATUS.md`. The agent captures automatically at natural points and when
   the owner says "capture".
+  - Newest last; id `D-<max+1>`; the date is `YYYY-MM-DD`; every template field,
+    including `Related: none`; prior entries are preserved byte for byte.
+  - Open questions change only the `Open questions:` line in STATUS and are
+    deduplicated.
+  - Capture writes only under `.lockstep/`, never source files, and needs no
+    plan approval. If the decision, alternatives or reason is missing, ask
+    instead of inventing it.
 - **Split** (`lockstep-split`): turn the discussion into issues. Each issue is
   self-contained (section 7.2), names its component, and links the decisions it
   depends on. Large work is split into several issues with dependencies noted.
@@ -462,6 +469,7 @@ Updated automatically at every stage change and before any stop. Shape:
 ```text
 Active skill: lockstep
 Reload after context shift: required
+Branch: <current git branch>
 Active issue: <tracker ref> — <title>
 Component: <name>
 Stage: intake | plan | build | review | verify | deploy | retro
@@ -496,6 +504,15 @@ Evidence and review results are added as comments on the issue as work
 progresses.
 
 ### 7.3 Resume protocol (`lockstep-resume`)
+
+Resume is read-only. It reloads repository instructions, `config.json`,
+`STATUS.md`, the referenced `DECISIONS.md` entries and git state; it reconciles
+the STATUS branch with `git branch --show-current`, the component with the
+config, and (for a local tracker) the issue file, its title and its open/closed
+state with the stage. A missing or malformed field, a detached HEAD, a missing
+branch or issue, or a disagreement is reported as a conflict; the agent never
+edits state or chooses a value to make it fit. Hosted MR/PR and pipeline state
+read `not checked (hosted adapter not installed)` until #12.
 
 At session start and after compaction, interruption or handoff:
 
@@ -657,7 +674,9 @@ Pi).
 
 - **Activation** (#19): in a project initialised with `lockstep-init`, a
   SessionStart hook tells the agent to load the `lockstep` skill on startup,
-  resume, `/clear`, compaction and fork. Only the folder the agent was started
+  resume, `/clear`, compaction and fork. On resume, `/clear`, compaction and
+  fork — and at startup when `.lockstep/STATUS.md` exists — it also routes
+  through `lockstep-resume` before acting. Only the folder the agent was started
   in counts (or `LOCKSTEP_ROOT`); a worktree the session switches into counts as
   a different folder. `lockstep-init` also adds an `AGENTS.md` block and a
   `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent.

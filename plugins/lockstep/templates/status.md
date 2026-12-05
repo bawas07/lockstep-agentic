@@ -2,6 +2,7 @@
 
 Active skill: lockstep
 Reload after context shift: required
+Branch: <current git branch>
 Active issue: <tracker ref> — <title>
 Component: <name>
 Stage: intake | plan | build | review | verify | deploy | retro
