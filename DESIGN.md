@@ -304,7 +304,7 @@ Questions, in order:
 5. **Deploy** per component: none, or environments (staging, production),
    deploy command or pipeline, rollback command, post-deploy check.
 6. **Knowledge sink**: none, wiki path, or docs path.
-7. **Agents**: Claude Code, Pi, or both. Installs the guard and reviewer for each.
+7. **Agents**: Claude Code, oh-my-pi, or both. Installs the guard and reviewer for each.
 8. **Reviewer strength**: which models count as strong enough to review.
 
 ### 6.2 Files
@@ -408,7 +408,7 @@ approval** (local-folder writes are still proposed first).
 ### 6.6 Reviewer strength across providers
 
 vflow ranks models inside one family. Lockstep's owner uses Claude in Claude
-Code and other providers in Pi, so the config holds a simple rule set: a
+Code and other providers in oh-my-pi, so the config holds a simple rule set: a
 minimum effort, a list of forbidden patterns (fast or flash models), and an
 ordered rank of acceptable reviewer models. If no available model qualifies,
 the agent asks the owner to arrange the review instead of passing the gate.
@@ -549,7 +549,7 @@ Implementations share one rules file:
 | Agent | Mechanism |
 |---|---|
 | Claude Code | `PreToolUse` hook in the plugin's `hooks.json` |
-| Pi | A Pi extension that intercepts tool calls |
+| oh-my-pi | An oh-my-pi extension that intercepts tool calls |
 | Any | Optional git `pre-push` hook, offered by `lockstep-init` |
 
 **Limits**, documented rather than hidden:
@@ -610,13 +610,21 @@ Build has no skill of its own: the rules in `lockstep` and 4.3 govern it.
 
 ## 10. Supported agents and packaging
 
-Build order: **Claude Code first**, then Pi once the items in section 12 are
-confirmed.
+Build order: **Claude Code first**, then **oh-my-pi (`omp`)** once the items in
+section 12 are confirmed (owner decision 2026-12-05: oh-my-pi instead of plain
+Pi).
 
+- **Activation** (#19): in a project initialised with `lockstep-init`, a
+  SessionStart hook tells the agent to load the `lockstep` skill on startup,
+  resume, `/clear`, compaction and fork. Only the folder the agent was started
+  in counts (or `LOCKSTEP_ROOT`); a worktree the session switches into counts as
+  a different folder. `lockstep-init` also adds an `AGENTS.md` block and a
+  `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent.
 - **Claude Code**: a plugin (marketplace in this repo) with skills, agents and
   the `PreToolUse` guard.
-- **Pi**: the same `SKILL.md` files, a Pi extension for the guard, and a
-  reviewer definition for Pi's subagent mechanism.
+- **oh-my-pi**: the same `SKILL.md` files (oh-my-pi reads `.claude/` and
+  `.agents/` skills), an oh-my-pi extension for the guard and for session-start
+  activation, and a reviewer definition for its built-in `task` subagents.
 - Other agents (Codex, Cursor, OpenCode) are out of scope for now; the skill
   format keeps them possible later.
 
@@ -638,8 +646,8 @@ lockstep-agentic/
     guard/rules.json
     guard/core.mjs
     hooks/hooks.json            (Claude Code)
-    pi/extension.ts             (Pi guard)
-    pi/agents/                  (Pi reviewer definitions)
+    omp/extension.ts            (oh-my-pi guard and activation)
+    omp/agents/                 (oh-my-pi reviewer definitions)
     git/pre-push
   tests/
 ```
@@ -653,11 +661,13 @@ lockstep-agentic/
 - An installer CLI as large as vflow's. Setup is `lockstep-init` plus the
   plugin or skill install.
 
-## 12. Notes for the Pi and oh-my-pi phase
+## 12. Notes for the oh-my-pi phase
 
 Checked 2026-12-04 on Pi 1.6.0 (`@earendil-works/pi-coding-agent`) and the
 oh-my-pi README (`can1357/oh-my-pi`, command `omp`, a fork of Pi). Claude Code
-is built first; these notes keep the later phase from starting over.
+is built first; the next target is oh-my-pi, not plain Pi (owner decision
+2026-12-05). The Pi notes stay because oh-my-pi is a fork of Pi and the owner's
+existing Pi packages may be ported.
 
 - **Skills carry over.** Pi implements the Agent Skills spec and reads
   `.agents/skills/` and `~/.agents/skills/`. oh-my-pi also reads `.claude/`
@@ -687,4 +697,4 @@ None at the moment.
 
 Resolved (2026-12-04): init asks whether `.lockstep/` is committed or
 gitignored, with no default; plan critique runs for every tier; Claude Code is
-built first, Pi second; license is MIT.
+built first, oh-my-pi second (changed from Pi on 2026-12-05); license is MIT.
