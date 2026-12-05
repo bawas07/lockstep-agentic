@@ -166,11 +166,33 @@ that use them.
 
 ## Things to confirm along the way
 
-| Item | Issue |
-|---|---|
-| `ask` hook decisions in auto mode | 3 |
-| `claude plugin eval` case format and cost per run | 4 |
-| Plugin agent namespace, `model`/`effort` frontmatter | 9 |
+| Item | Issue | Result |
+|---|---|---|
+| `ask` hook decisions in auto mode | 3 | Confirmed on 2.1.319: `ask` prompts in every interactive mode (Yes/No only) and becomes a denial in `-p`. See DESIGN 8.2. |
+| `claude plugin eval` case format and cost per run | 4 | Confirmed, see "Eval conventions" below. Measured on Sonnet, agent + judge: about $0.05–0.10 per run; the 4 intake cases × 3 runs cost $0.89. |
+| Does the skill load by itself in a project with `.lockstep/`? | 4 | No: 0 of 3 runs loaded it from the description alone (case `evals/intake/lockstep-project`, tag `activation`). Owner decision: a SessionStart hook loads Lockstep in initialised projects; new issue. |
+| Plugin agent namespace, `model`/`effort` frontmatter | 9 | Open |
+
+## Eval conventions (from #4)
+
+- Cases live in `plugins/lockstep/evals/<group>/<case>/`: `case.yaml` (schema
+  1.1, tags, `context.scaffold_script: fixture.sh`), `prompt.md` (frontmatter +
+  prompt) and `graders/*.md`. Group tags select cases: `npm run eval -- --tag intake`.
+- `npm run eval` runs `scripts/eval.mjs`: Sonnet agent and judge, scaffold on,
+  no baseline arm (slash prompts cannot resolve without the plugin), a $5 cost
+  ceiling, results in the gitignored `plugins/lockstep/evals/results/`.
+- **Pass rule (the gate):** deterministic graders (`regex`, `tool_used`,
+  `tool_order`, `file_exists`) must pass in every run; judged graders (`llm`,
+  `baseline`) in at least 2 of 3. Not part of `npm test`, because it costs money.
+- **No edits:** `tool_used` Edit/Write with `min: 0, max: 0` (Edit/Write are
+  granted so the check is meaningful), plus a `regex` on the file contents
+  (`target: { source: file, path: ... }`). Bash is granted only for read-only
+  git commands.
+- **Skill loaded:** the trace does not include slash-expanded skill text; the
+  skill-specific reply lines are the signal (`Proposed next action:` exactly
+  once, `Risk tier: T<n>` for work). A negative case checks that an ordinary
+  request does not load the skill.
+- Fixtures contain no secret-like files: the guard (#3) is active during evals.
 
 ## Not in this plan
 
