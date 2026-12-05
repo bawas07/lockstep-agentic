@@ -170,7 +170,7 @@ that use them.
 |---|---|---|
 | `ask` hook decisions in auto mode | 3 | Confirmed on 2.1.319: `ask` prompts in every interactive mode (Yes/No only) and becomes a denial in `-p`. See DESIGN 8.2. |
 | `claude plugin eval` case format and cost per run | 4 | Confirmed, see "Eval conventions" below. Measured on Sonnet, agent + judge: about $0.05–0.10 per run; the 4 intake cases × 3 runs cost $0.89. |
-| Does the skill load by itself in a project with `.lockstep/`? | 4 | No: 0 of 3 runs loaded it from the description alone (case `evals/intake/lockstep-project`, tag `activation`). Owner decision: a SessionStart hook loads Lockstep in initialised projects; new issue. |
+| Does the skill load by itself in a project with `.lockstep/`? | 4 | No: 0 of 3 runs loaded it from the description alone (case `evals/intake/lockstep-project`, tag `activation`). Owner decision: a SessionStart hook loads Lockstep in initialised projects. Done in #19: 3 of 3 runs now load the skill (direct `tool_used Skill` check). Only the folder Claude Code starts in counts (or `LOCKSTEP_ROOT`); `lockstep-init` (#5) adds an `AGENTS.md` block and a `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent. |
 | Plugin agent namespace, `model`/`effort` frontmatter | 9 | Open |
 
 ## Eval conventions (from #4)
