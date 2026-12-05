@@ -31,7 +31,7 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #3 | Guard: PreToolUse hook (deny secrets, ask before release/external actions, fail closed) | #16 |
 | #4 | Entry skill `lockstep` + eval suite and gate | #18 |
 | #19 | SessionStart hook: load Lockstep automatically in initialised projects | #20 |
-| #5 | Config and `lockstep-init` | this PR |
+| #5 | Config and `lockstep-init` | #22 |
 | — | Docs: oh-my-pi is the next target; activation documented | #21 |
 
 What exists in `plugins/lockstep/`:
@@ -54,7 +54,7 @@ What exists in `plugins/lockstep/`:
 - `evals/intake/`: 5 eval cases (4 tagged `intake`, 1 tagged `activation`);
   `evals/init/` (3 fixtures) and `evals/activation/agents-md-instruction`.
 
-Tests and tooling: `tests/*.test.mjs` (700 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (706 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -63,7 +63,7 @@ runner + gate), `npm test`, `npm run eval`.
 
 | Issue | What | Tier | Notes |
 |---|---|---|---|
-| #6 | Local tracker adapter | T1 | |
+| #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals landed on `feat/6-local-tracker`; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
 | #7 | `lockstep-resume` + `lockstep-capture` | T2 | Eval graders must allow writes to `.lockstep/` (scope no-edit checks to source paths) |
 | #8 | `lockstep-plan` + critic agent | T2 | Plugin agents load from the default `agents/` folder; do **not** list them in plugin.json (an explicit entry made the count 0) |
 | #9 | `lockstep-review` + reviewer agent | T2 | Same agent note; confirm whether `model`/`effort` frontmatter is honoured |
@@ -197,6 +197,10 @@ claude plugin validate --strict plugins/lockstep
   `cd`.
 - oh-my-pi's extension API differs from Pi's; confirm it before porting the
   guard (DESIGN §12).
+- `claude plugin eval` with any `Bash` grant runs commands in a sandbox whose
+  write allowlist is the temp home but whose deny list includes `/tmp` (where the
+  workspace lives), so shell writes and `mv` fail with a read-only filesystem;
+  file tools still write. A real tracker move must be verified outside the eval.
 - `claude plugin eval` never loads a project `CLAUDE.md`/`AGENTS.md` (even one a
   scaffold_script wrote), so the file activation fallback cannot be eval-tested as a
   file. The activation eval injects the same block text through

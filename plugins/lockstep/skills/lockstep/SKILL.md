@@ -93,6 +93,13 @@ Templates live in `${CLAUDE_PLUGIN_ROOT}/templates/` (issue, plan, status,
 decision, lesson, review-report, deploy-checklist). A T1 plan given in chat does
 not need to read a template.
 
+### Tracker
+
+Read `.lockstep/config.json` for the component's tracker. For a local tracker,
+read `${CLAUDE_PLUGIN_ROOT}/trackers/local.md` and follow it for list, read,
+create, comment, update, close and link. List and read are free; the other five
+are writes: propose the exact path and content first.
+
 ### Plan (fallback)
 
 State, in this order: **Outcome**, **Work** (files or areas, in order),
