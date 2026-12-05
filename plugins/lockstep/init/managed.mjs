@@ -32,7 +32,7 @@ export function managedBlock(version = BLOCK_VERSION, newline = "\n") {
     `<!-- lockstep:begin v${version} -->`,
     "This project uses Lockstep Agentic.",
     "",
-    `Before acting on any request, load the \`lockstep\` skill with the Skill tool and follow it. After a resume or compaction, read \`.lockstep/STATUS.md\` and report where things stand before continuing.`,
+    `Before acting on any request, load the \`lockstep\` skill with the Skill tool and follow it. After a resume, compaction, clear or fork, load the \`lockstep-resume\` skill and follow it.`,
     END_LINE,
   ].join(newline);
 }

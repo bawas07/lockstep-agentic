@@ -47,8 +47,10 @@ test("parseTokens reads k suffixes", () => {
 test("token budget: every skill is always-on <= 150 and on-invoke <= 5000", () => {
   const r = spawnSync("claude", ["--plugin-dir", PLUGIN, "plugin", "details", "lockstep"], { encoding: "utf8", timeout: 60000 });
   if (r.error) return; // claude not installed: covered by npm run validate
-  const rows = r.stdout.split("\n").filter((l) => /^\s+(?:lockstep|lockstep-init)\s+~?\d/.test(l));
-  assert.equal(rows.length, 2, `expected a row per skill in:\n${r.stdout}`);
+  const rows = r.stdout
+    .split("\n")
+    .filter((l) => /^\s+(?:lockstep|lockstep-init|lockstep-resume|lockstep-capture)\s+~?\d/.test(l));
+  assert.equal(rows.length, 4, `expected a row per skill in:\n${r.stdout}`);
   for (const row of rows) {
     const [always, onInvoke] = parseTokens(row);
     assert.ok(always <= 150, `always-on ${always} (${row.trim()})`);

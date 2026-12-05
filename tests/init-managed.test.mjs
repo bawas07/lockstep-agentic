@@ -41,7 +41,7 @@ test("managedBlock has versioned markers and the activation text", () => {
   assert.match(block, /^<!-- lockstep:begin v1 -->$/m);
   assert.match(block, /^<!-- lockstep:end -->$/m);
   assert.match(block, /load the `lockstep` skill with the Skill tool/);
-  assert.match(block, /\.lockstep\/STATUS\.md/);
+  assert.match(block, /resume, compaction, clear or fork, load the `lockstep-resume` skill/);
 });
 
 test("upsert appends the block, keeps outside text and is idempotent", () => {
