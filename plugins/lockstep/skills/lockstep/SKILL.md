@@ -117,10 +117,10 @@ real design forks as a short list with your recommendation. Draft the plan in
 chat; writing it into the issue (or creating the issue) is a tracker write, so
 it becomes the proposed next action once the owner approves the plan.
 
-Every plan gets a fresh critique before the owner approves. That
-belongs to `lockstep-plan`; while it is not installed, write
-`Plan critique: not run (lockstep-plan not installed)` and continue to the
-approval question.
+Use the `lockstep-plan` skill when it is installed. Every plan gets a fresh,
+artifacts-only critique before the owner approves. If `lockstep-plan` is
+unavailable, do not present the plan for approval with the critique skipped:
+write `Plan critique: not run (<reason>)` and ask the owner whether to proceed.
 
 Then stop. The proposed next action is approving the plan.
 

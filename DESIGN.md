@@ -154,6 +154,9 @@ tier. For every tier, T1 included, a fresh critic subagent reviews the plan
 (artifacts only) before it goes to the owner; the critique is shorter for T1. Real design forks go to the owner as a short list
 with a recommendation.
 
+The draft lives at `.lockstep/plans/<issue>-<slug>.md` until approval, so the
+critic receives a path, not the conversation.
+
 **✋ The owner approves the plan.** A later change to scope, approach,
 dependencies or API contract goes back to the owner.
 
@@ -327,6 +330,7 @@ Questions, in order:
   issues/            only when the tracker is "local"
     open/<n>-<slug>.md
     closed/<n>-<slug>.md
+  plans/            draft plans used for the plan critique (state, before approval)
 
 ~/.config/lockstep/config.json        per-user guard preferences
                                       ($XDG_CONFIG_HOME is respected)
