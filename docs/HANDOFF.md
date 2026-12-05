@@ -32,7 +32,8 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #4 | Entry skill `lockstep` + eval suite and gate | #18 |
 | #19 | SessionStart hook: load Lockstep automatically in initialised projects | #20 |
 | #5 | Config and `lockstep-init` | #22 |
-| #7 | State skills: `lockstep-resume` + `lockstep-capture` | this PR |
+| #7 | State skills: `lockstep-resume` + `lockstep-capture` | #24 |
+| #8 | Plan skill and critic agent | this PR |
 | — | Docs: oh-my-pi is the next target; activation documented | #21 |
 
 What exists in `plugins/lockstep/`:
@@ -52,10 +53,11 @@ What exists in `plugins/lockstep/`:
 - `config.schema.json`, `guard/config.mjs` (validator + per-user guard
   preferences), `init/managed.mjs` (AGENTS.md block, `@AGENTS.md`, `.gitignore`,
   pre-push helpers), `git/pre-push`, `skills/lockstep-init/SKILL.md`.
-- `evals/intake/`: 5 eval cases (4 tagged `intake`, 1 tagged `activation`);
-  `evals/init/` (3 fixtures) and `evals/activation/agents-md-instruction`.
+- `agents/lockstep-critic.md`: read-only plan critic (default `agents/` folder).
+- `evals/intake/`: 5 cases; `evals/init/` (3), `evals/activation/` (1),
+  `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2).
 
-Tests and tooling: `tests/*.test.mjs` (711 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (717 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -65,7 +67,6 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals landed on `feat/6-local-tracker`; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #8 | `lockstep-plan` + critic agent | T2 | Plugin agents load from the default `agents/` folder; do **not** list them in plugin.json (an explicit entry made the count 0) |
 | #9 | `lockstep-review` + reviewer agent | T2 | Same agent note; confirm whether `model`/`effort` frontmatter is honoured |
 | #10 | `lockstep-verify` + `lockstep-deploy` | T2 | Deploy flow must follow `templates/deploy-checklist.md` |
 | #11 | `lockstep-split` + `lockstep-retro` | T1 | |
