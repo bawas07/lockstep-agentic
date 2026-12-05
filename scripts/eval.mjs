@@ -46,6 +46,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "--scaffold", "--ablation", "none", "--no-publish", "--trust-plugin",
     "--model", "sonnet", "--judge-model", "sonnet",
     "--allow-tools", "Edit", "Write", "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)",
+    "Bash(git remote -v:*)",
     "--max-cost-usd", "5", "--threshold", "0",
     "--json", out,
     ...extra,

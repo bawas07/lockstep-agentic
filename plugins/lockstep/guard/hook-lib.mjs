@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { Worker } from "node:worker_threads";
+import { loadGuardRules } from "./config.mjs";
 
 // Includes reading rules and starting the worker; Claude Code's own timeout is 30 s.
 export const WATCHDOG_MS = 10000;
@@ -22,7 +23,16 @@ export function pickInput(toolInput) {
   return out;
 }
 
-export function runGuard(raw, { rulesUrl = RULES_URL, workerUrl = WORKER_URL, watchdogMs = WATCHDOG_MS, env = process.env } = {}) {
+export function runGuard(
+  raw,
+  {
+    rulesUrl = RULES_URL,
+    workerUrl = WORKER_URL,
+    watchdogMs = WATCHDOG_MS,
+    env = process.env,
+    warn = (message) => process.stderr.write(`${message}\n`),
+  } = {}
+) {
   return new Promise((resolveResult) => {
     let settled = false;
     let worker = null;
@@ -39,7 +49,7 @@ export function runGuard(raw, { rulesUrl = RULES_URL, workerUrl = WORKER_URL, wa
       if (!input || typeof input !== "object" || typeof input.tool_name !== "string") {
         throw new Error("hook input has no tool_name");
       }
-      const rules = JSON.parse(readFileSync(rulesUrl, "utf8"));
+      const rules = loadGuardRules(JSON.parse(readFileSync(rulesUrl, "utf8")), { env, warn });
       worker = new Worker(workerUrl, {
         workerData: {
           toolName: input.tool_name,
@@ -47,7 +57,8 @@ export function runGuard(raw, { rulesUrl = RULES_URL, workerUrl = WORKER_URL, wa
           rules,
           ctx: {
             cwd: typeof input.cwd === "string" ? input.cwd : process.cwd(),
-            home: homedir(),
+            home: env.HOME || homedir(),
+            xdgConfigHome: env.XDG_CONFIG_HOME || "",
             pluginRoot: env.CLAUDE_PLUGIN_ROOT || "",
             platform: process.platform,
           },

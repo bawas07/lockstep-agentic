@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: activation-agents-md-instruction
+tags: [activation]
+context:
+  scaffold_script: fixture.sh

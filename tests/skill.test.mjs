@@ -9,6 +9,7 @@ import { gate } from "../scripts/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("../plugins/lockstep", import.meta.url));
 const SKILL = readFileSync(`${PLUGIN}/skills/lockstep/SKILL.md`, "utf8");
+const INIT = readFileSync(`${PLUGIN}/skills/lockstep-init/SKILL.md`, "utf8");
 
 test("every template the skill names exists", () => {
   const m = SKILL.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/`\s*\(([^)]+)\)/);
@@ -19,6 +20,12 @@ test("every template the skill names exists", () => {
   for (const r of [...SKILL.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map((x) => x[1].replace(/[.)]+$/, ""))) {
     assert.ok(existsSync(`${PLUGIN}/${r}`), `missing ${r}`);
   }
+});
+
+test("every plugin file lockstep-init names exists", () => {
+  const refs = [...INIT.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map((x) => x[1].replace(/[.)]+$/, ""));
+  assert.ok(refs.includes("guard/config.mjs") && refs.includes("init/managed.mjs"), `unexpected refs: ${refs}`);
+  for (const r of refs) assert.ok(existsSync(`${PLUGIN}/${r}`), `missing ${r}`);
 });
 
 test("the hard rules come first, so they survive compaction", () => {
@@ -37,14 +44,16 @@ test("parseTokens reads k suffixes", () => {
   assert.deepEqual(parseTokens("  big   ~1.2k   ~48k"), [1200, 48000]);
 });
 
-test("token budget: always-on <= 150, on-invoke <= 5000", () => {
+test("token budget: every skill is always-on <= 150 and on-invoke <= 5000", () => {
   const r = spawnSync("claude", ["--plugin-dir", PLUGIN, "plugin", "details", "lockstep"], { encoding: "utf8", timeout: 60000 });
   if (r.error) return; // claude not installed: covered by npm run validate
-  const row = r.stdout.split("\n").find((l) => /^\s*lockstep\s+~?\d/.test(l));
-  assert.ok(row, `no lockstep row in:\n${r.stdout}`);
-  const [always, onInvoke] = parseTokens(row);
-  assert.ok(always <= 150, `always-on ${always}`);
-  assert.ok(onInvoke <= 5000, `on-invoke ${onInvoke}`);
+  const rows = r.stdout.split("\n").filter((l) => /^\s+(?:lockstep|lockstep-init)\s+~?\d/.test(l));
+  assert.equal(rows.length, 2, `expected a row per skill in:\n${r.stdout}`);
+  for (const row of rows) {
+    const [always, onInvoke] = parseTokens(row);
+    assert.ok(always <= 150, `always-on ${always} (${row.trim()})`);
+    assert.ok(onInvoke <= 5000, `on-invoke ${onInvoke} (${row.trim()})`);
+  }
 });
 
 test("eval gate: deterministic graders need every run, judged ones 2 of 3", () => {

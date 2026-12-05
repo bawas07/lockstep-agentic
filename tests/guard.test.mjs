@@ -813,3 +813,65 @@ test("optionalInstalls can be switched off as a preference", () => {
     assert.equal(decide("Bash", { command: cmd }, rules, CTX).decision, "allow", cmd);
   }
 });
+
+// ---- Issue #5: the user guard config is a protected write ----
+
+test("writes to ~/.config/lockstep/config.json ask; sibling and project configs do not", () => {
+  const home = CTX.home;
+  const target = `${home}/.config/lockstep/config.json`;
+  const cases = [
+    ["Write", { file_path: target }],
+    ["Edit", { file_path: target }],
+    ["Write", { file_path: "~/.config/lockstep/config.json" }],
+    bash(`echo x > ~/.config/lockstep/config.json`),
+    bash(`sed -i s/a/b/ ~/.config/lockstep/config.json`),
+    bash(`cp x ~/.config/lockstep/config.json`),
+  ];
+  for (const [tool, input] of cases) {
+    assert.equal(decide(tool, input, RULES, CTX).decision, "ask", JSON.stringify(input));
+  }
+  assert.equal(decide("Write", { file_path: `${home}/.config/lockstep/other.json` }, RULES, CTX).decision, "allow");
+  assert.equal(decide("Write", { file_path: "/repo/.lockstep/config.json" }, RULES, CTX).decision, "allow");
+  assert.equal(decide("Read", { file_path: target }, RULES, CTX).decision, "allow");
+});
+
+test("XDG_CONFIG_HOME moves the protected user config", () => {
+  const ctx = { ...CTX, xdgConfigHome: "/cfg" };
+  assert.equal(decide("Write", { file_path: "/cfg/lockstep/config.json" }, RULES, ctx).decision, "ask");
+  assert.equal(decide("Write", { file_path: `${CTX.home}/.config/lockstep/config.json` }, RULES, ctx).decision, "allow");
+});
+
+test("copying or moving config.json into the user-config folder asks", () => {
+  const cases = [
+    bash("cp /tmp/config.json ~/.config/lockstep/"),
+    bash("mv /tmp/config.json ~/.config/lockstep/"),
+    bash("ln -s /tmp/config.json ~/.config/lockstep/"),
+    bash("cp -t ~/.config/lockstep /tmp/config.json"),
+    bash("rsync /tmp/config.json ~/.config/lockstep/"),
+  ];
+  for (const [tool, input] of cases) {
+    assert.equal(decide(tool, input, RULES, CTX).decision, "ask", input.command);
+  }
+  assert.equal(decide("Bash", { command: "cp /tmp/other.json ~/.config/lockstep/" }, RULES, CTX).decision, "allow");
+  assert.equal(decide("Bash", { command: "cp /tmp/config.json /tmp/elsewhere/" }, RULES, CTX).decision, "allow");
+});
+
+test("glob and brace sources that can name config.json also ask", () => {
+  for (const command of [
+    "cp /tmp/config.* ~/.config/lockstep/",
+    "cp /tmp/conf?g.json ~/.config/lockstep/",
+    "cp /tmp/{config,other}.json ~/.config/lockstep/",
+    "cp /tmp/* ~/.config/lockstep/",
+    "cp /tmp/confi{g..h}.json ~/.config/lockstep/",
+  ]) {
+    assert.equal(decide("Bash", { command }, RULES, CTX).decision, "ask", command);
+  }
+  assert.equal(decide("Bash", { command: "cp /tmp/other.* ~/.config/lockstep/" }, RULES, CTX).decision, "allow");
+  assert.equal(decide("Bash", { command: "cp /tmp/{other,nope}.json ~/.config/lockstep/" }, RULES, CTX).decision, "allow");
+});
+
+test("the XDG user-config folder is protected too", () => {
+  const ctx = { ...CTX, xdgConfigHome: "/cfg" };
+  assert.equal(decide("Bash", { command: "cp /tmp/config.json /cfg/lockstep/" }, RULES, ctx).decision, "ask");
+  assert.equal(decide("Bash", { command: "cp /tmp/config.json ~/.config/lockstep/" }, RULES, ctx).decision, "allow");
+});

@@ -86,6 +86,10 @@ that use them.
 
 ### 5. Config and `lockstep-init` (T2)
 
+Status: done (2026-12-05). The guard preferences live in
+`~/.config/lockstep/config.json` (`$XDG_CONFIG_HOME` respected); the guard asks
+before writing that file, and a project config cannot change them.
+
 - `config.schema.json` and `guard/config.mjs` validator (also used by the guard).
 - `lockstep-init`: inspect, interview (DESIGN 6.1, questions 0–8), show the
   full config, write only after approval, write `.gitignore` entries.
@@ -193,6 +197,12 @@ that use them.
   once, `Risk tier: T<n>` for work). A negative case checks that an ordinary
   request does not load the skill.
 - Fixtures contain no secret-like files: the guard (#3) is active during evals.
+- Init cases keep the narrow read-only grants; the eval harness may withhold
+  Bash entirely, so the skill must still inspect and interview with no writes.
+  "Writes nothing before approval" is checked with `tool_used` on Write/Edit
+  plus `file_exists` (exists: false) for `.lockstep/config.json`, `AGENTS.md`,
+  `CLAUDE.md`, `.gitignore` and `.git/hooks/pre-push`; the helpers are
+  print-only.
 
 ## Not in this plan
 
