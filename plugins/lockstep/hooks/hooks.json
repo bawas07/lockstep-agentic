@@ -1,5 +1,5 @@
 {
-  "description": "Lockstep guard: denies secret access, asks before release and external actions, and blocks when it cannot decide.",
+  "description": "Lockstep hooks: the guard (PreToolUse) denies secret access, asks before release and external actions, and blocks when it cannot decide; session-start (SessionStart) loads Lockstep in projects that have a .lockstep/ folder.",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,18 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/guard/hook.mjs\"; s=$?; [ $s -eq 0 ] || { [ $s -eq 2 ] || echo \"Lockstep guard failed to run (exit $s; is node on PATH?)\" >&2; exit 2; }",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"; s=$?; [ $s -eq 0 ] || { [ $s -eq 127 ] && echo \"Lockstep session-start hook failed (is node on PATH?)\" >&2; exit 1; }",
+            "timeout": 10
           }
         ]
       }
