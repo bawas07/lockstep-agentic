@@ -17,8 +17,8 @@ export const DETERMINISTIC = new Set(["regex", "tool_used", "tool_order", "file_
 
 // Tools a run may use. Deliberately no bare Bash: the workspace is read-only
 // under the eval sandbox, and a real tracker move is verified outside the eval.
-export function evalGrants() {
-  return [
+export function evalGrants(allowShell = false) {
+  const grants = [
     "Edit",
     "Write",
     "Bash(git status:*)",
@@ -28,6 +28,8 @@ export function evalGrants() {
     "Bash(git branch --show-current:*)",
     "Bash(git rev-parse:*)",
   ];
+  if (allowShell) grants.push("Bash");
+  return grants;
 }
 
 // Returns a list of failures: { case, grader, type, passed, runs }.
@@ -50,7 +52,9 @@ export const runCost = (r) => (r.costUsd ?? 0) + (r.judgeCostUsd ?? 0);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const extra = process.argv.slice(2);
-  if (extra.some((a) => a === "--json" || a.startsWith("--json="))) {
+  const allowShell = extra.includes("--allow-shell");
+  const flags = extra.filter((a) => a !== "--allow-shell");
+  if (flags.some((a) => a === "--json" || a.startsWith("--json="))) {
     console.error("scripts/eval.mjs sets --json itself; do not pass it.");
     process.exit(2);
   }
@@ -60,10 +64,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "plugin", "eval", "plugins/lockstep",
     "--scaffold", "--ablation", "none", "--no-publish", "--trust-plugin",
     "--model", "sonnet", "--judge-model", "sonnet",
-    "--allow-tools", ...evalGrants(),
+    "--allow-tools", ...evalGrants(allowShell),
     "--max-cost-usd", "5", "--threshold", "0",
     "--json", out,
-    ...extra,
+    ...flags,
   ];
   const run = spawnSync("claude", args, { cwd: ROOT, stdio: "inherit" });
   if (run.status !== 0) {

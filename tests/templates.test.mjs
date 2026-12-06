@@ -57,6 +57,7 @@ export const SPEC = {
       "Component:",
       "Stage: intake | plan | build | review | verify | deploy | retro",
       "Status: passed | failed | blocked | partial | not run",
+      "Fix loop:",
       "Last evidence:",
       "Pending approval:",
       "Environment notes:",

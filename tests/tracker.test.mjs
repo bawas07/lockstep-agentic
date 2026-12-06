@@ -46,10 +46,11 @@ test("the entry skill routes tracker work to the adapter", () => {
   assert.ok(existsSync(join(PLUGIN, "trackers", "local.md")));
 });
 
-test("eval grants stay read-only (no bare Bash)", () => {
+test("eval grants stay read-only unless --allow-shell is explicit", () => {
   assert.equal(evalGrants().includes("Bash"), false);
   assert.ok(evalGrants().includes("Bash(git status:*)"));
   assert.ok(evalGrants().includes("Bash(git branch --show-current:*)"));
+  assert.equal(evalGrants(true).includes("Bash"), true);
 });
 
 test("the tracker eval group has the three runnable cases", () => {

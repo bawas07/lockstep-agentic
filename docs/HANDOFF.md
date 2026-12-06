@@ -34,7 +34,8 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #5 | Config and `lockstep-init` | #22 |
 | #7 | State skills: `lockstep-resume` + `lockstep-capture` | #24 |
 | #8 | Plan skill and critic agent | #25 |
-| #9 | Review skill and reviewer agent | this PR |
+| #9 | Review skill and reviewer agent | #26 |
+| #10 | Verify and deploy skills | this PR |
 | — | Docs: oh-my-pi is the next target; activation documented | #21 |
 
 What exists in `plugins/lockstep/`:
@@ -57,10 +58,13 @@ What exists in `plugins/lockstep/`:
 - `agents/lockstep-critic.md`: read-only plan critic (default `agents/` folder).
 - `agents/lockstep-reviewer.md`: read-only reviewer; `lockstep-review` writes
   brief/diff/report under `.lockstep/reviews/` and launches a fresh reviewer.
+- `skills/lockstep-verify` + `skills/lockstep-deploy`: real-output verification
+  reports under `.lockstep/verify/`, and the one-action deploy checklist.
 - `evals/intake/`: 5 cases; `evals/init/` (3), `evals/activation/` (1),
-  `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1).
+  `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
+  `evals/delivery/` (2).
 
-Tests and tooling: `tests/*.test.mjs` (723 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (728 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -70,7 +74,6 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals landed on `feat/6-local-tracker`; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #10 | `lockstep-verify` + `lockstep-deploy` | T2 | Deploy flow must follow `templates/deploy-checklist.md` |
 | #11 | `lockstep-split` + `lockstep-retro` | T1 | |
 | #12 | GitHub and GitLab tracker adapters | T2 | |
 | #13 | Dogfood and README | T2 | |

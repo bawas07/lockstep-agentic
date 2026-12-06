@@ -198,8 +198,10 @@ Convergence rules:
 Run the **component's configured checks** with real output: build, lint or
 typecheck, tests, and where configured e2e and browser checks. Exercise the
 real behaviour once (run the CLI, walk the UI flow, call the API, read back the
-written data). Report tested versus untested, bad news first. Anything that
-could not be run is reported as **not run**, never as passed.
+written data). Report tested versus untested, bad news first, and write the
+report to `.lockstep/verify/<issue>.md`. Anything that could not be run is
+reported as **not run**, never as passed. A failed check returns to build and
+counts toward `limits.max_fix_loops`; the count lives in STATUS's `Fix loop:`.
 
 ### 4.6 Defects found along the way
 
@@ -223,7 +225,8 @@ Modelled on `vflow-deploy`. The checklist is shown to the owner first:
 
 Then, each as a separate approval: **✋ commit**, **✋ push + open MR/PR**,
 pipeline, **✋ merge**, and only when a deploy target is configured or the
-owner asks to ship: staging, **✋ production deploy**, post-deploy check. If it
+owner asks to ship: **✋ staging**, **✋ production deploy**, then the read-only
+post-deploy check. If it
 is broken: **✋ roll back or switch the flag off first**, then diagnose.
 Finally **✋ close the issue / delete the branch**.
 
@@ -332,6 +335,7 @@ Questions, in order:
     closed/<n>-<slug>.md
   plans/            draft plans used for the plan critique (state, before approval)
   reviews/          review briefs, diffs and reports (state)
+  verify/           verification reports (state)
 
 ~/.config/lockstep/config.json        per-user guard preferences
                                       ($XDG_CONFIG_HOME is respected)
@@ -479,6 +483,7 @@ Active issue: <tracker ref> — <title>
 Component: <name>
 Stage: intake | plan | build | review | verify | deploy | retro
 Status: passed | failed | blocked | partial | not run
+Fix loop: <n>/<max>
 Last evidence: <commands and observed results>
 Pending approval: <the one action waiting for the owner, or none>
 Environment notes: <owner-reported state: VPN on, stack up, signed in as admin>

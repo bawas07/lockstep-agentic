@@ -46,7 +46,7 @@ needed to resolve it. Never edit STATUS, the issue or the config to make it fit.
 ## 3. Report
 
 Report the STATUS fields in order: active skill, reload state (done), branch,
-active issue, component, stage, status, last evidence, pending approval,
+active issue, component, stage, status, fix loop, last evidence, pending approval,
 environment notes, queue, open questions, exact next action. Keep it short.
 
 - No conflict: end with exactly one
