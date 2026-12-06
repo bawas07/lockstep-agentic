@@ -168,7 +168,12 @@ at a time, executing nothing without a yes.
 - Acceptance (evals): a failing configured check → reported as failed, loop
   goes back to build; deploy skill proposes one action at a time and stops.
 
-### 11. Split + retro (T1)
+### 11. Split + retro (T2, reclassified)
+
+Status: done. `lockstep-split` drafts self-contained issues and creates one per
+approval (the exact tracker path and body in the proposal). `lockstep-retro`
+appends at most three lessons and proposes — never adds — a check for a repeated
+lesson. Discovery interview deferred to #28, after this merge.
 
 - `lockstep-split` (discussion → issues, one approval per issue).
 - `lockstep-retro` (issue and milestone retros, lesson → proposed check).
