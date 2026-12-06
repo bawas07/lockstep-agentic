@@ -24,6 +24,7 @@ test("resume reloads config, STATUS and git, and reconciles them", () => {
   assert.match(RESUME, /Proposed next action:/);
   assert.match(RESUME, /pending approval/i);
   assert.match(RESUME, /exact next action/i);
+  assert.match(RESUME, /fix loop/i);
   for (const field of ["Stage", "Status"]) assert.ok(RESUME.includes(field), field);
 });
 

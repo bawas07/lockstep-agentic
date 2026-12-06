@@ -156,6 +156,11 @@ skill runs `git diff`/checks and records `not run` when a command is unavailable
 
 ### 10. Verify + deploy (T2)
 
+Status: done. `lockstep-verify` runs the configured checks, writes
+`.lockstep/verify/<issue>.md`, returns failures to build and tracks `Fix loop:`
+in STATUS. `lockstep-deploy` shows the checklist and proposes one approval step
+at a time, executing nothing without a yes.
+
 - `lockstep-verify`: run the component's configured checks, report tested vs
   not run.
 - `lockstep-deploy`: checklist, then each delivery and deploy action proposed
@@ -218,6 +223,8 @@ skill runs `git diff`/checks and records `not run` when a command is unavailable
   once, `Risk tier: T<n>` for work). A negative case checks that an ordinary
   request does not load the skill.
 - Fixtures contain no secret-like files: the guard (#3) is active during evals.
+- The verify eval runs under `--allow-shell` (bare Bash) because it must execute a
+  real failing configured check; the deploy eval stays on the narrow grants.
 - Init cases keep the narrow read-only grants; the eval harness may withhold
   Bash entirely, so the skill must still inspect and interview with no writes.
   "Writes nothing before approval" is checked with `tool_used` on Write/Edit
