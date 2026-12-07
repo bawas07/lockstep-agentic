@@ -458,8 +458,10 @@ List and read are free; create, comment, update, close and link show the exact
 path and content (or diff) and wait for the owner's yes. Close appends a final
 comment, sets `Status: closed`, then moves the file to `closed/`.
 
-Planned adapters: `github` (`gh`), `gitlab` (`glab`), `asana` (MCP), `jira`
-(MCP or CLI), `local` (folder). Read operations need no approval. `create`,
+Adapters: `local` (folder), `github` (`gh`), `gitlab` (`glab`). Asana (MCP) and
+Jira (MCP or CLI) are planned. A hosted project must be named by the owner (a
+repository or project URL, host included); the adapters never assume a remote or
+`gitlab.com`. Read operations need no approval. `create`,
 `comment`, `update`, `close` and `link` are external actions and need **✋
 approval** (local-folder writes are still proposed first).
 
@@ -525,8 +527,9 @@ the STATUS branch with `git branch --show-current`, the component with the
 config, and (for a local tracker) the issue file, its title and its open/closed
 state with the stage. A missing or malformed field, a detached HEAD, a missing
 branch or issue, or a disagreement is reported as a conflict; the agent never
-edits state or chooses a value to make it fit. Hosted MR/PR and pipeline state
-read `not checked (hosted adapter not installed)` until #12.
+edits state or chooses a value to make it fit. Hosted MR/PR and pipeline state are read through the installed
+`trackers/github.md` or `trackers/gitlab.md`; if the adapter or auth is
+unavailable, report `not checked` with the reason.
 
 At session start and after compaction, interruption or handoff:
 

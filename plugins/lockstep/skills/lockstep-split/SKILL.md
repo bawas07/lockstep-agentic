@@ -50,8 +50,11 @@ Do not re-litigate the discussion's decisions.
 
 ## 3. Propose, one at a time
 
-For the first draft, compute the next tracker ref and slug with
-`"${CLAUDE_PLUGIN_ROOT}/trackers/local.md"` (for a local tracker) and show:
+For the first draft, use the component's `tracker.kind` adapter:
+`trackers/local.md` (local, number/slug), `trackers/github.md` or
+`trackers/gitlab.md` (hosted; the server assigns the number). If a hosted
+project or the GitLab host is missing, ask the owner for the exact URL first;
+never assume it. Show:
 
 - the exact path, for example `.lockstep/issues/open/0001-add-health-endpoint.md`;
 - the complete issue body;

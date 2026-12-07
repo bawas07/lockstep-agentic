@@ -70,7 +70,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (739 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (752 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -80,7 +80,7 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals landed on `feat/6-local-tracker`; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #12 | GitHub and GitLab tracker adapters | T2 | |
+| #12 | GitHub and GitLab tracker adapters | T2 | Adapters + contract test built. GitHub manual run recorded on `bawas07/fitquest` (#1 closed, #2 open, create/comment/label/link/close). GitLab **Blocked**: no personal host; issue stays open. |
 | #13 | Dogfood and README | T2 | |
 | #17 | Guard: remaining should-fix items from the #3 reviews | T2 | Long tail; keep false positives at zero |
 | later | oh-my-pi support | — | Separate plan; DESIGN §12 has the research notes |

@@ -183,6 +183,12 @@ lesson. Discovery interview deferred to #28, after this merge.
 
 ### 12. GitHub and GitLab adapters (T2)
 
+Status: adapters built (`trackers/github.md`, `trackers/gitlab.md`) with routing
+by `tracker.kind`, project/host URL asked from the owner (never assumed), body
+read-modify-write, and the close asymmetry. GitHub manual run recorded on
+`bawas07/fitquest` (issue #1: create/comment/label/link/close; PR #2 open).
+GitLab is Blocked: no personal host; the issue stays open until it is verified.
+
 - `trackers/github.md` (`gh`), `trackers/gitlab.md` (`glab`).
 - Acceptance (manual, approved): on a scratch private repo, create → comment →
   link to PR → close an issue.
