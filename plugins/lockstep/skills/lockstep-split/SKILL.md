@@ -1,7 +1,7 @@
 ---
 name: lockstep-split
 description: Turn a discussion into self-contained Lockstep issues, one owner approval per created issue. Reads the discussion artifact, drafts issues with components, acceptance checks, dependencies and decisions, then proposes the first issue with its exact tracker path and stops. Use after a discovery discussion, not for implementation review.
-argument-hint: "[discussion path, default .lockstep/DISCUSSION.md]"
+argument-hint: "[discussion or discovery path, default .lockstep/DISCUSSION.md]"
 ---
 
 # Split
@@ -22,8 +22,8 @@ Turn discussion into work. Request: $ARGUMENTS
 
 ## 1. Inputs
 
-Read the discussion artifact — `.lockstep/DISCUSSION.md` by default, or the
-path in the request. Read `.lockstep/config.json` for components and the
+Read the discussion or discovery artifact — `.lockstep/DISCUSSION.md` by
+default, or the path in the request (including `.lockstep/DISCOVERY.md`). Read `.lockstep/config.json` for components and the
 tracker, the referenced `DECISIONS.md` entries, and `templates/issue.md`.
 
 If there is no discussion artifact and no discussion in the request, ask for

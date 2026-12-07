@@ -85,6 +85,7 @@ Use the matching skill when it is installed; otherwise follow the fallback.
 | Verify | `lockstep-verify` | Say it is not installed yet and stop for the owner |
 | Deploy | `lockstep-deploy` | Say it is not installed yet and stop for the owner |
 | Retro | `lockstep-retro` | Say it is not installed yet and stop for the owner |
+| Discover a new project or large feature | `lockstep-discover` | Ask one to three rounds of questions and summarise, then stop |
 | Split discussion into issues | `lockstep-split` | Say it is not installed yet and stop for the owner |
 | Capture decisions | `lockstep-capture` | Say it is not installed yet and stop for the owner |
 | Resume after a new session, compaction, clear or fork | `lockstep-resume` | Read `.lockstep/STATUS.md` and report where things stand |

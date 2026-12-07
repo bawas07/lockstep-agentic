@@ -288,9 +288,12 @@ work.
   self-contained (section 7.2), names its component, and links the decisions it
   depends on. Large work is split into several issues with dependencies noted.
   **✋ The owner approves each issue** before it is created in the tracker.
-- **Discovery interview** (from HDAE), for new projects or large features: one
-  to three questions at a time, inspect the repo between rounds, summarise the
-  understanding and let the owner correct it before splitting.
+- **Discovery interview** (`lockstep-discover`, from HDAE), for new projects or
+  large features: one to three questions at a time, inspect the repo between
+  rounds, summarise the understanding and let the owner correct it before
+  splitting. The confirmed summary lives at `.lockstep/DISCOVERY.md` when the
+  project has state; without `.lockstep/` it stays in chat and init is proposed
+  before the handoff to split.
 
 ## 6. Configuration and `lockstep-init`
 
@@ -334,6 +337,7 @@ Questions, in order:
     open/<n>-<slug>.md
     closed/<n>-<slug>.md
   plans/            draft plans used for the plan critique (state, before approval)
+  DISCOVERY.md      confirmed discovery summary (state)
   reviews/          review briefs, diffs and reports (state)
   verify/           verification reports (state)
 
@@ -662,6 +666,7 @@ Implementations share one rules file:
 | `lockstep-init` | Inspect the project, interview the owner, write config, install the guard |
 | `lockstep-resume` | Reload skills, config and state; reconcile; report the next action |
 | `lockstep-capture` | Write decisions and open questions to files |
+| `lockstep-discover` | Interview for a new project or large feature; summary before split |
 | `lockstep-split` | Turn discussion into issues in the configured tracker |
 | `lockstep-plan` | Write the plan, run plan critique (every tier), ask for approval |
 | `lockstep-review` | Launch the artifacts-only reviewer(s), merge findings into must-fix / should-fix |

@@ -194,6 +194,12 @@ lesson. Discovery interview deferred to #28, after this merge.
 - Write the README (install, init, the loop, guard limits).
 - Retro on the build, feeding fixes back as new issues.
 
+### 28. Discovery interview (T2, follow-up from #11)
+
+Status: done. `lockstep-discover` interviews in rounds, writes the confirmed
+summary to `.lockstep/DISCOVERY.md`, and encourages `lockstep-init` before the
+handoff to split; split reads the discovery path.
+
 ### Later
 
 - 14. Asana and Jira adapters.
