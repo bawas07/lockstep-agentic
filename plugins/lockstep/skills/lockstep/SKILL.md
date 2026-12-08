@@ -15,11 +15,12 @@ proposed-next-action line to ask what to work on.
 
 ## Hard rules (always apply, also after compaction)
 
-1. **Approval is never standing.** These actions need the owner's explicit yes,
-   each time, for that one action: commit, push, open or update an MR/PR, merge,
+1. **Approval is never standing.** These gates need the owner's explicit yes,
+   each time, for that one action: push, open or update an MR/PR, merge,
    create/update/close an issue or tracker comment, deploy, rollback, publish,
-   any message to an external service, network downloads, installing
-   dependencies. A yes covers exactly one action.
+   any message to an external service. A yes covers exactly one action.
+   Downloads, remote machines and piped scripts follow the guard's switches:
+   when the guard asks, the owner answers there; do not ask again in chat.
 2. **Nothing is built before the plan is approved.** Do not edit, create or
    delete project files until the owner approves the plan. Lockstep's own
    state files in `.lockstep/` (rule 6) are the only exception.
@@ -134,6 +135,11 @@ Then stop. The proposed next action is approving the plan.
 
 ### Build (after approval only)
 
+- After plan approval, keep working without checking in until a gate, done or
+  blocked; collect questions for the next gate.
+- Edit files with the Edit/Write tools, not scripts; run the configured check
+  commands or package scripts (`npm test -- <file>`), not `npx`; one purpose per
+  Bash call.
 - Inner loop: implement → run → observe → diagnose → revise → verify.
 - New behaviour gets tests. A bug fix gets a failing test first.
 - Never repeat an unchanged attempt: every retry changes a hypothesis, input,

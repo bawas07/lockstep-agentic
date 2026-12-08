@@ -54,6 +54,9 @@ that use them.
 
 ### 3. Guard (T2)
 
+The ask list below is the original #3 scope; #33 replaced it with gate,
+integrity and switchable categories (DESIGN 8.2).
+
 - `guard/rules.json`: secret globs, ask-list (push, merge, MR/PR create,
   tracker writes, deploy, publish), deny-list.
 - `guard/core.mjs`: pure function `decide(toolName, toolInput, config)` →

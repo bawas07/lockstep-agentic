@@ -4,14 +4,15 @@
 // User config:    ~/.config/lockstep/config.json ($XDG_CONFIG_HOME respected).
 //
 // The user config is the only place that can relax the guard (secrets.homeExempt,
-// optionalInstalls.enabled). A project file is committed and shared, so it must
-// never weaken another user's guard. The guard asks before anything writes the
-// user config (core.mjs), so init can only do it with the owner's approval.
+// optionalInstalls.enabled and the #33 switches downloads / remote / pipedShell,
+// globally or per project root). A project file is committed and shared, so it
+// must never weaken another user's guard. The guard asks before anything writes
+// the user config (core.mjs), so init can only do it with the owner's approval.
 //
 // Dependency-free and Node >= 18 only.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PROJECT_SCHEMA_VERSION = 1;
@@ -28,6 +29,9 @@ const PR_STYLES = ["draft", "ready"];
 const KNOWLEDGE_KINDS = ["none", "wiki", "docs"];
 const EFFORTS = ["low", "medium", "high", "xhigh"];
 const CHECK_KEYS = ["build", "lint", "typecheck", "test", "e2e", "browser"];
+// Guard categories the owner may switch off (#33); gates, integrity and secrets are locked.
+export const GUARD_SWITCHES = ["downloads", "remote", "pipedShell"];
+const SWITCH_VALUES = ["ask", "allow"];
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isString = (v) => typeof v === "string";
@@ -260,7 +264,24 @@ export function validateUserConfig(value) {
     const guard = value.guard;
     if (!isObject(guard)) err(errors, "guard", "must be an object");
     else {
-      onlyKeys(guard, "guard", ["secrets", "optionalInstalls"], errors);
+      onlyKeys(guard, "guard", ["secrets", "optionalInstalls", ...GUARD_SWITCHES, "projects"], errors);
+      validateSwitches(guard, "guard", errors);
+      if (hasOwn(guard, "projects")) {
+        if (!isObject(guard.projects)) err(errors, "guard.projects", "must be an object keyed by absolute project root");
+        else {
+          for (const [root, value] of Object.entries(guard.projects)) {
+            const p = `guard.projects[${JSON.stringify(root)}]`;
+            if (!isAbsolute(root)) err(errors, p, "must be keyed by an absolute project root");
+            else if (root.split(/[\\/]/).includes("..")) err(errors, p, 'must not contain ".."');
+            if (!isObject(value)) {
+              err(errors, p, "must be an object");
+              continue;
+            }
+            onlyKeys(value, p, GUARD_SWITCHES, errors);
+            validateSwitches(value, p, errors);
+          }
+        }
+      }
       if (hasOwn(guard, "secrets")) {
         if (!isObject(guard.secrets)) err(errors, "guard.secrets", "must be an object");
         else {
@@ -294,30 +315,66 @@ export function validateUserConfig(value) {
   return { ok: errors.length === 0, errors };
 }
 
+function validateSwitches(value, path, errors) {
+  for (const key of GUARD_SWITCHES) {
+    if (hasOwn(value, key)) expectEnum(value[key], where(path, key), SWITCH_VALUES, errors);
+  }
+}
+
 export function userConfigPath(env = process.env) {
   const xdg = isNonEmptyString(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), ".config");
   return join(xdg, USER_CONFIG_DIR, USER_CONFIG_FILE);
 }
 
-// Replaces only the two per-user preferences and preserves everything else in
+const realOrNull = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+};
+
+// The switches for this session: the entry for the launch folder
+// (CLAUDE_PROJECT_DIR, matched exactly after resolving symlinks; never an
+// ancestor and never the agent's cwd), else the global value, else the rules
+// default (ask). A launch folder that cannot be resolved gets the global values.
+export function resolveSwitches(rules, guard, projectDir) {
+  const out = { ...(rules.switches ?? {}) };
+  for (const key of GUARD_SWITCHES) if (SWITCH_VALUES.includes(guard?.[key])) out[key] = guard[key];
+  const projects = isObject(guard?.projects) ? guard.projects : null;
+  const launch = projects && isNonEmptyString(projectDir) ? realOrNull(projectDir) : null;
+  if (launch) {
+    for (const [root, value] of Object.entries(projects)) {
+      if ((realOrNull(root) ?? resolve(root)) !== launch || !isObject(value)) continue;
+      for (const key of GUARD_SWITCHES) if (SWITCH_VALUES.includes(value[key])) out[key] = value[key];
+    }
+  }
+  return out;
+}
+
+// Replaces only the per-user preferences and preserves everything else in
 // rules.json (notably optionalInstalls.commands and homeExemptExample).
-export function mergeGuardRules(rules, userConfig) {
+export function mergeGuardRules(rules, userConfig, projectDir) {
   if (!userConfig || !isObject(userConfig.guard)) return rules;
   const guard = userConfig.guard;
   const hasHomeExempt = Array.isArray(guard.secrets?.homeExempt);
   const hasOptional = isBoolean(guard.optionalInstalls?.enabled);
-  if (!hasHomeExempt && !hasOptional) return rules;
+  const switches = resolveSwitches(rules, guard, projectDir);
+  const switchesChanged = GUARD_SWITCHES.some((k) => switches[k] !== rules.switches?.[k]);
+  if (!hasHomeExempt && !hasOptional && !switchesChanged) return rules;
   const merged = {
     ...rules,
     ...(hasHomeExempt ? { secrets: { ...rules.secrets, homeExempt: [...guard.secrets.homeExempt] } } : {}),
     ...(hasOptional ? { optionalInstalls: { ...rules.optionalInstalls, enabled: guard.optionalInstalls.enabled } } : {}),
+    ...(switchesChanged ? { switches } : {}),
   };
   return merged;
 }
 
 // Reads and applies the user config. A missing file is normal; a malformed or
 // invalid one is ignored with a warning, because the plugin defaults are the
-// strict values (empty homeExempt, optional installs ask). Falling back can
+// strict values (empty homeExempt, optional installs ask,
+// every switch ask). Falling back can
 // never relax the guard.
 export function loadGuardRules(rules, { env = process.env, warn = () => {} } = {}) {
   const file = userConfigPath(env);
@@ -341,7 +398,7 @@ export function loadGuardRules(rules, { env = process.env, warn = () => {} } = {
     warn(`Lockstep: ignoring ${file}: ${first.path}: ${first.message}`);
     return rules;
   }
-  return mergeGuardRules(rules, parsed);
+  return mergeGuardRules(rules, parsed, env.CLAUDE_PROJECT_DIR);
 }
 
 // ---------------------------------------------------------------- CLI

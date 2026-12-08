@@ -29,9 +29,13 @@ test("verify runs configured checks, writes the report and returns failures to b
 
 test("deploy shows the checklist and proposes exactly one action without executing", () => {
   assert.match(DEPLOY, /templates\/deploy-checklist\.md/);
-  for (const step of ["commit", "push \\+ open MR/PR", "merge", "staging", "production deploy", "post-deploy check", "roll back", "close issue / delete branch"]) {
+  for (const step of ["push \\+ open MR/PR", "merge", "staging", "production deploy", "post-deploy check", "roll back", "close issue / delete branch"]) {
     assert.match(DEPLOY, new RegExp(step, "i"), step);
   }
+  // #33: commit is not its own approval; the push proposal carries the evidence.
+  assert.doesNotMatch(DEPLOY, /^1\. commit/im);
+  assert.match(DEPLOY, /without a separate approval/);
+  for (const what of ["commits", "changed files", "remote URL", "secret"]) assert.match(DEPLOY, new RegExp(what), what);
   assert.match(DEPLOY, /One action at a time/);
   assert.match(DEPLOY, /Never execute an unapproved action/);
   assert.match(DEPLOY, /deploy: null/);

@@ -111,7 +111,7 @@ flowchart TD
     FOUND -->|no| DEP
 
     DEP["Deploy: checklist<br/>reviewed + committed, clean tree,<br/>review + QA attached, rollback plan"]
-    DEP --> AP3{{"✋ commit?"}} --> AP4{{"✋ push + MR/PR?"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
+    DEP --> AP4{{"✋ push + MR/PR?<br/>commits, changed files, remote shown"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
     AP5 --> ENV{"Deploy target configured<br/>or owner asked to ship?"}
     ENV -->|no| AP6
     ENV -->|yes| STG["Staging / preview first"]
@@ -223,7 +223,10 @@ Modelled on `vflow-deploy`. The checklist is shown to the owner first:
 - [ ] Staging or preview first, with its URL or output shown.
 - [ ] Post-deploy check defined: smoke test against the real target, logs, one key metric.
 
-Then, each as a separate approval: **✋ commit**, **✋ push + open MR/PR**,
+Commits are not a gate (owner decision, #33): reviewed work is committed
+without a separate approval, and the push proposal lists the commits, the
+changed files and the target remote URL, calling out any secret-named file.
+Then, each as a separate approval: **✋ push + open MR/PR**,
 pipeline, **✋ merge**, and only when a deploy target is configured or the
 owner asks to ship: **✋ staging**, **✋ production deploy**, then the read-only
 post-deploy check. If it
@@ -341,7 +344,7 @@ Questions, in order:
   reviews/          review briefs, diffs and reports (state)
   verify/           verification reports (state)
 
-~/.config/lockstep/config.json        per-user guard preferences
+~/.config/lockstep/config.json        per-user guard preferences and switches
                                       ($XDG_CONFIG_HOME is respected)
 ```
 
@@ -350,9 +353,10 @@ asked during init and stored in `config.json`; init writes the matching
 `.gitignore` entries.
 
 The user config is the only place that may relax the guard (`secrets.homeExempt`,
-`optionalInstalls.enabled`). It is per-user, never committed, and the guard asks
-before anything writes it; a project config cannot change those preferences, so
-a committed file cannot weaken another user's guard.
+`optionalInstalls.enabled` and the #33 switches `downloads`, `remote`,
+`pipedShell`, globally or per project root). It is per-user, never committed,
+and the guard asks before anything writes it; a project config cannot change
+those preferences, so a committed file cannot weaken another user's guard.
 
 ### 6.3 Config sketch
 
@@ -418,10 +422,24 @@ The user config holds only the guard preferences:
   "schemaVersion": 1,
   "guard": {
     "secrets": { "homeExempt": ["~/.ssh/config", "~/.ssh/known_hosts*"] },
-    "optionalInstalls": { "enabled": true }
+    "optionalInstalls": { "enabled": true },
+    "downloads": "ask",
+    "remote": "ask",
+    "pipedShell": "ask",
+    "projects": {
+      "/home/me/code/app": { "downloads": "allow" }
+    }
   }
 }
 ```
+
+Each switch is `ask` (default) or `allow`. A `projects` entry is keyed by an
+absolute folder and applies only when Claude Code starts in exactly that folder
+(`CLAUDE_PROJECT_DIR`, symlinks resolved; no parent or subfolder matching, and
+the agent's own `cd` never changes it). Resolution: project entry, then the
+global value, then `ask`. An invalid file is ignored with a warning, so every
+switch stays `ask`. `optionalInstalls.enabled: false` keeps letting those
+commands pass; otherwise they follow `downloads`.
 
 ### 6.4 Components
 
@@ -551,12 +569,17 @@ for discussion and approvals, so it fills up more slowly.
 
 ## 8. Hard approval and the guard
 
-### 8.1 Actions that always need approval
+### 8.1 Actions that always need approval (gates)
 
-Commit, push, open or update an MR/PR, merge, create/update/close an issue,
-comment on a tracker, deploy (any environment), rollback, publish, and any
-message to an external service. Also: network downloads and installing
-dependencies.
+Push, open or update an MR/PR, merge, create/update/close an issue, comment on
+a tracker, deploy (any environment), rollback, publish, and any message to an
+external service.
+
+Not gates (owner decision, #33): commits (approval happens at push), and the
+work of implementation itself. Downloads and installs, commands on remote
+machines, and code piped into a shell ask by default through the guard's
+switches (8.2); the owner can switch each off per user or per project. The
+agent does not ask again in chat for anything the guard lets through.
 
 The agent always ends its turn with **one proposed next action**, so the
 approval is a one-word reply.
@@ -571,13 +594,30 @@ denies when it is unsure.
 
 1. **Deny** reading, printing, writing or committing secrets (`.env*` except
    example files, keys, credential files under `~`, configurable globs in
-   `rules.json`).
-2. **Ask** before the actions in 8.1: commit, push, merge (local too), pull,
-   gh/glab writes, `gh api` writes, tracker writes through MCP tools, every
-   dependency install and package runner, `curl`/`wget`, deploy, release and
-   publish commands, `claude plugin disable|uninstall`, `PublishPlugin`,
-   `RemoteTrigger`, every PowerShell command, and writes to
-   `.claude/settings*.json` (file tools and Bash).
+   `rules.json`). Locked.
+2. **Ask** in five categories (#33). Every ask in `rules.json`/`core.mjs`
+   belongs to exactly one; `tests/guard-gates.test.mjs` checks the mapping.
+
+   | Category | Switch | What |
+   |---|---|---|
+   | gate | locked | `git push`/`send-pack`/`send-email`/`subtree push`, gh/glab/hub writes and `gh api` writes, MCP tools with a write verb, publish (`npm publish` and its account verbs, `pnpm`/`yarn`/`bun`/`uv`/`poetry`/`cargo`/`deno publish`, `yarn npm publish`, `gem push`, `twine`, `python -m twine`), `vercel`, `semantic-release`, `release-it`, `gh-pages`, `surge`, `np`, `vsce`/`ovsx`/`jsr`/`hatch`/`flit`/`pdm publish`, `maturin publish|upload`, `nx release`, deploy commands, `deploy*`/`release*`/`publish*` package scripts, and HTTP clients that send data or read options the guard cannot see (curl `-X POST`/`-d`/`-F`/`-T`/`-K`/`--json`/`--config`/`--variable`/`--expand-*`/`--mail-*`, `smtp://`; wget `--post-*`/`--body-*`/`--method`/`-e`/`--config`; HTTPie/xh methods, data items and a body on stdin; unquoted `$OPTS` or `"$@"`; unambiguous long-option prefixes such as `--post-d`; `CURL_HOME`/`WGETRC`/`HOME`/`XDG_CONFIG_HOME` set on the command) |
+   | integrity | locked | writes to Claude settings, git config/hooks and the user guard config (ask) or the installed plugin (deny); `claude plugin`/`mcp`/`config` changes and nested agents; `PublishPlugin`, `RemoteTrigger`; every PowerShell command and `pwsh`/`powershell`/`cmd`; `ftp`/`lftp` (they run `!cmd` from their input); `socat` with `EXEC:`/`SYSTEM:`; `nc`/`ncat` `-e`/`-c`/`--exec`/`--sh-exec`/`--lua-exec`; `sftp -b`/`-D` or sftp reading its stdin; socat `SHELL:` or an address decided at run time; `RSYNC_RSH=` on rsync; `mosh --ssh`/`--client`; git `clone -c`/`--config` with a key that runs commands, `clone`/`init --template`, `protocol.allow`/`protocol.*.allow`, `GIT_ALLOW_PROTOCOL`, an `ext::` remote; git config that runs commands, `GIT_*` env, `--upload-pack`/`--receive-pack`/`--exec`; ssh/autossh/scp/sftp/ssh-copy-id `-o ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|PKCS11Provider|SecurityKeyProvider` or an `-o` value decided at run time, `-F`, ssh `-I`, scp/sftp `-S` (also inside short-option clusters such as `-qF`), `rsync -e`; git options in any spelling git accepts (clusters `-ix`, prefixes `--upload-pa=`, `--exe`, `clone -u`); a command name, subcommand, `-c` script or xargs/find command decided at run time |
+   | downloads | `downloads` | `curl`/`wget`/HTTPie/xh without data, `npx`/`pnpx`/`bunx`/`uvx`, every install verb, `python -m pip install`, `git clone`/`fetch`/`pull`/`ls-remote`, `git submodule update/add/sync`, `git remote update`, `gh repo clone`/`run download`/`release download`, `docker`/`podman` (compose) `pull`, `helm pull`/`repo add|update|remove`, the `optionalInstalls` commands |
+   | remote | `remote` | `ssh`, `autossh`, `mosh`, `ssh-copy-id`, `scp`, `sftp`, `nc`/`ncat`/`netcat`, `socat`, `telnet`, `mail`/`mailx`/`sendmail`, `rclone`, `rsync` to a host, `/dev/tcp` redirects, `openssl s_client`, `docker`/`podman login`, curl to a non-HTTP scheme (`telnet://`, `dict://`, `gopher://`, `ldap://` ...) |
+   | pipedShell | `pipedShell` | code piped into a shell (`… \| sh`), `bash`/`source` from a process substitution, a script path decided at run time, `bash -s < file` |
+
+   A switched-off category adds nothing and the analysis continues, so it never
+   hides a gate in the same command (`npx vercel --prod`, `npx x && git push`,
+   `git fetch --upload-pack=…` still ask). Package runners (`npx`, `npm exec`,
+   `pnpm dlx`, `uv tool run`, `pipx run` ...) have their target normalised
+   (`vercel@latest`, `@scope/pkg@1`, `twine==5`, quoted names, `cross-env A=1`,
+   `deno run npm:<pkg>`, `-c`/`--call` anywhere among the runner's options,
+   and a small package→binary alias map in `rules.json` such as
+   `netlify-cli` → `netlify`; a target decided at run time asks; under xargs a
+   runner with a fixed target is analysed normally) and command carriers
+   (`git rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`,
+   `filter-branch --*-filter`/`--setup`) have their command analysed like
+   `bash -c`. xargs looks through wrappers (`xargs env git`).
    Writes to the installed Lockstep plugin are denied, so the guard cannot be
    edited away by the agent. Writes to the per-user guard preferences
    (`~/.config/lockstep/config.json`, `$XDG_CONFIG_HOME` respected) ask, so the
@@ -587,13 +627,47 @@ denies when it is unsure.
 3. **Fail closed** wherever the agent allows it: a crash, bad input, a missing
    `node` or a decision that takes too long is denied.
 
-Owner decisions (issue #3): every install asks, including plain
-`npm install`/`npm ci`; local `git merge` asks; WebFetch is allowed because it
-only reads; network downloads ask (`git clone`/`fetch`/`pull`, `docker pull`,
-`gh repo clone`, `curl`/`wget`); loading a secret into a program is allowed
-(`--env-file`, `dotenv -e`, `docker build --secret src=`) while reading or
-printing it stays denied; the git `pre-push` hook is offered later by
-`lockstep-init` (#5).
+Owner decisions (issue #3): WebFetch is allowed because it only reads; loading
+a secret into a program is allowed (`--env-file`, `dotenv -e`,
+`docker build --secret src=`) while reading or printing it stays denied; the git
+`pre-push` hook is offered later by `lockstep-init` (#5).
+
+Owner decision (issue #33, 2026-12-08): HTTP requests to the local machine
+are fine for every method. curl, wget, HTTPie and xh get no decision from the
+HTTP rules (neither the "sends data" gate nor the downloads switch) when every
+URL operand is loopback: `localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`,
+`0.0.0.0`, with optional `http`/`https`, port, path and userinfo (the host is
+what follows the last `@` of the authority, so `http://localhost@evil.com` is
+`evil.com`), and HTTPie/xh `:port/path` (not `://`). Not exempt: any other URL
+in the same command, a URL decided at run time, with a glob, a brace, a
+backslash or a trailing dot (`localhost.`), unquoted `$OPTS` or `"$@"`,
+`-x`/`--proxy*`/`--preproxy`/`--socks*`, `--resolve`, `--connect-to`,
+`--unix-socket`, `-K`/`--config`, `--doh-url`/`--dns-servers`,
+`--expand-*`/`--variable`/`--proto-redir`, wget `-e`/`--execute`/`--config`/`-i`,
+`*_proxy`/`*_PROXY`/`ALL_PROXY` or
+`CURL_HOME`/`WGETRC`/`SYSTEM_WGETRC`/`HOME`/`XDG_CONFIG_HOME` set on the command
+or earlier in the same line (`export`, `declare -x`, `set`), redirects
+(`curl -L`/`--location`/`--location-trusted`, HTTPie/xh `--follow`, wget
+`-r`/`-H`/`-p`/`-m`; they stay downloads when no data is sent), other schemes
+(`file://`, `telnet://` ... keep their rules), encoded or numeric hosts
+(`local%68ost`, `2130706433`). For HTTPie/xh a leading alphabetic positional is
+the method, exactly one URL may follow it, every later positional must be a
+request item, and an option the guard does not know means no exemption. Secret
+checks are unchanged and also cover `curl -F 'a=<.env'`. Limits: for curl/wget
+an option the guard does not know is read as taking no value, so a following
+word is checked as a URL (only ever making the exemption fail); a proxy set in
+`~/.curlrc` is not seen; a local service can itself forward the request.
+
+Owner decisions (issue #33, 2026-12-08), replacing the #3 decisions "every
+install asks", "local `git merge` asks" and "network downloads ask": the guard
+asks only at gates; implementation runs without Lockstep prompts. Commit does
+not ask (approval at push). Downloads, remote machines and piped shell code ask
+by default and are switchable (vflow model); gates, integrity and secrets are
+locked. Inline interpreter code, awk/sed command execution, shell scripts named
+on disk and local history edits (`commit`, `merge`, `rebase`, `cherry-pick`,
+`filter-branch` ...) no longer ask. PowerShell keeps asking (parsing it with
+shell rules would break the secret denies). HTTP clients that send data are
+gates.
 
 Owner preference: `secrets.homeExempt` in the rules lists home paths that are
 not secret for this user, for example `~/.ssh/config` and `~/.ssh/known_hosts`.
@@ -603,7 +677,8 @@ It is empty by default (everything under `~/.ssh` is denied); `lockstep-init`
 Owner preference: `optionalInstalls` in the rules lists commands that download
 dependencies a project already declares (`go mod download`/`tidy`,
 `terraform init`, `helm dependency update`, `git lfs pull`, `claude update`).
-It is on by default (they ask); `lockstep-init` (#5) asks whether to keep it.
+They follow the `downloads` switch; an existing `enabled: false` still lets
+them pass. `lockstep-init` no longer asks about it (#33).
 
 How it works on Claude Code (behaviour verified on 2.1.319):
 
@@ -642,8 +717,12 @@ Implementations share one rules file:
   gitignored; the guard only sees the folder, not the files inside it.
 - PowerShell is not parsed; every PowerShell command asks.
 - Inline interpreter code (`python -c`, `node -e`, awk and sed programs) is
-  checked with patterns, which obfuscated code can avoid
-  (`getattr(os, "sys" + "tem")`, `open(".e" + "nv")`).
+  checked only for secret files it names, with patterns that obfuscated code
+  can avoid (`open(".e" + "nv")`). Since #33 the guard is **not a boundary** for
+  code it cannot see: `python3 -c 'import subprocess…'`, `bash script.sh` or a
+  piped script (with `pipedShell: allow`) can push or publish without a
+  Lockstep prompt. The gates in the workflow (one proposed action, the owner's
+  yes) and Claude Code's own permissions remain the real approval.
 - Commands that run other programs by name are followed for the common runners
   (`uv run`, `poetry run`, `pnpm exec`, `nix-shell --run`, `tmux`, `docker exec`,
   `at`, `strace`, ...); unknown runners are not (`nodemon --exec`,
@@ -651,8 +730,25 @@ Implementations share one rules file:
 - `printenv` and `env` print tokens that are already in the environment.
 - Creating a symlink and writing through it in the same command is not
   followed.
-- A script or program can still do anything it likes inside. `bash script.sh`
-  asks, but `./script.sh` or `npm test` run whatever the script contains.
+- A script or program can still do anything it likes inside: `bash script.sh`,
+  `./script.sh` and `npm test` run whatever the script contains.
+- Commits no longer get a checkpoint of their own (#33): a commit could pick up
+  an untracked, non-ignored secret file. The push proposal lists the changed
+  files and calls out secret-named ones, so the push is where it is caught.
+- Accepted risks of the switches (#33): with `pipedShell: allow`, visible text
+  piped into a shell passes (`cat <<EOF | sh`, `tee >(bash)`), including a gate
+  inside it; with `remote: allow`, a command run on another machine passes,
+  even `ssh localhost 'git push'`. The runner alias map is best-effort: an
+  unknown package whose binary is a publisher is not recognised.
+- The guard sees command text, not files a tool reads on its own: writing
+  `~/.curlrc`, `~/.wgetrc`, `~/.ssh/config` or `~/.netrc` with the file tools,
+  then running a plain `curl`/`wget`/`ssh`, is an accepted risk.
+- `git commit` no longer asks, but it runs `EDITOR`/`VISUAL` and git hooks
+  (husky, pre-commit) that can do anything; the push gate is the checkpoint.
+- MCP tools whose name contains a write verb (`write`, `edit`, `save`, `run`
+  ...) still ask even when they only act locally (filesystem or IDE servers).
+- Claude Code's own permission prompts are separate from Lockstep's: a guard
+  "no decision" leaves them to the owner's Claude Code settings and mode.
 - A hook that exceeds Claude Code's own timeout lets the tool run; this cannot
   be changed from inside a hook. The internal watchdog answers well before
   that.

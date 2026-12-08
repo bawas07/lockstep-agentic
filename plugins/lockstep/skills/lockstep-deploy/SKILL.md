@@ -1,6 +1,6 @@
 ---
 name: lockstep-deploy
-description: Run the Lockstep delivery/deploy checklist and propose exactly one action at a time — commit, push + MR/PR, merge, staging, production, post-deploy check, rollback, close/delete. Executes nothing without the owner's explicit yes for that action. Use only when the owner asks to ship.
+description: Run the Lockstep delivery/deploy checklist and propose exactly one action at a time — push + MR/PR, merge, staging, production, post-deploy check, rollback, close/delete. Executes nothing without the owner's explicit yes for that action. Use only when the owner asks to ship.
 argument-hint: "[issue ref]"
 ---
 
@@ -12,8 +12,10 @@ Delivery and release for one issue. Request: $ARGUMENTS
 
 1. **One action at a time.** Show the checklist, propose exactly one pending
    action, then stop. Approval for one action never covers the next.
-2. **Never execute an unapproved action.** Commit, push, MR/PR, merge, staging,
+2. **Never execute an unapproved action.** Push, MR/PR, merge, staging,
    production, rollback, publish and close/delete each need their own yes.
+   Commits are not a gate: reviewed work is committed without a separate
+   approval, and the push proposal shows exactly what leaves the machine.
 3. **No source writes.** Only `STATUS.md` (and the checklist shown in chat).
 4. End with exactly one `Proposed next action:` line, phrased as the yes/no for
    the one action.
@@ -41,16 +43,22 @@ Never mark a box checked without real evidence.
 
 Pick the first pending step from the approval sequence:
 
-1. commit (`✋`)
-2. push + open MR/PR (`✋`)
-3. merge, after the pipeline passes when required (`✋`)
-4. staging / preview, when configured or the owner asks to ship (`✋`)
-5. production deploy (`✋`)
-6. post-deploy check (read-only: smoke test, logs, one metric)
-7. if broken: roll back or switch the flag off first (`✋`)
-8. close issue / delete branch (`✋`)
+1. push + open MR/PR (`✋`)
+2. merge, after the pipeline passes when required (`✋`)
+3. staging / preview, when configured or the owner asks to ship (`✋`)
+4. production deploy (`✋`)
+5. post-deploy check (read-only: smoke test, logs, one metric)
+6. if broken: roll back or switch the flag off first (`✋`)
+7. close issue / delete branch (`✋`)
 
-With `deploy: null` or no target configured, only steps 1–3 and 8 apply.
+With `deploy: null` or no target configured, only steps 1–2 and 7 apply.
+
+Before proposing the push, commit any reviewed but uncommitted work
+without a separate approval (only the files the review covered). The push proposal then
+lists the commits (`git log <base>..HEAD --oneline`), the changed files
+(`git diff --stat <base>..HEAD`) and the target remote URL (`git remote
+get-url <remote>`), and calls out any secret-named file (`.env*`, keys,
+credentials) in the range; such a file blocks the push until the owner decides.
 
 Propose exactly that one step, with the exact command or action and what it
 will affect, and stop. Do not run it in this reply.

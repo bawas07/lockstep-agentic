@@ -131,7 +131,7 @@ flowchart TD
     FOUND -->|no| DEL
 
     DEL["Deploy: prepare checklist&lt;br/&gt;reviewed + committed code, clean tree,&lt;br/&gt;review + QA report attached, rollback plan,&lt;br/&gt;data: expand → migrate → contract"]
-    DEL --> AP3{{"✋ commit?"}} --> AP4{{"✋ push + MR/PR?"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
+    DEL --> AP4{{"✋ push + MR/PR?&lt;br/&gt;commits, changed files, remote shown"}} --> PIPE["Pipeline"] --> AP5{{"✋ merge?"}}
     AP5 --> HASENV{"Deploy target configured&lt;br/&gt;or you asked to ship?"}
     HASENV -->|no| AP6
     HASENV -->|yes| STG["Staging / preview first&lt;br/&gt;show URL or output"]

@@ -34,6 +34,23 @@ test("the hard rules come first, so they survive compaction", () => {
   for (const line of ["Proposed next action:", "Risk tier: T<n>", "$ARGUMENTS"]) assert.ok(SKILL.includes(line), line);
 });
 
+test("hard rule 1 lists only the gates; downloads follow the guard's switches (#33)", () => {
+  const rule1 = SKILL.slice(SKILL.indexOf("1. **Approval is never standing.**"), SKILL.indexOf("2. **Nothing is built"));
+  for (const gate of ["push", "MR/PR", "merge", "tracker", "deploy", "rollback", "publish", "external service"]) assert.match(rule1, new RegExp(gate), gate);
+  for (const gone of ["commit", "network downloads", "installing dependencies"]) assert.doesNotMatch(rule1, new RegExp(gone), gone);
+  assert.match(rule1, /do not ask again in chat/);
+});
+
+test("build rules: work without checking in, Edit tool, configured checks, one purpose per call (#33)", () => {
+  const build = SKILL.slice(SKILL.indexOf("### Build"), SKILL.indexOf("## Along the way"));
+  for (const rule of ["without checking in", "Edit", "configured check", "npx", "one purpose"]) assert.match(build, new RegExp(rule), rule);
+});
+
+test("lockstep-init asks the three guard switches, not optionalInstalls (#33)", () => {
+  for (const s of ["downloads", "remote", "pipedShell", "guard.projects", "launch folder"]) assert.ok(INIT.includes(s), s);
+  assert.doesNotMatch(INIT, /\*\*`optionalInstalls\.enabled`:\*\*/);
+});
+
 // "lockstep   ~70   ~2.4k" -> [70, 2400]
 export function parseTokens(row) {
   return [...row.matchAll(/~?(\d+(?:\.\d+)?)(k?)(?=\s|$)/g)].map((m) => Number(m[1]) * (m[2] ? 1000 : 1));
