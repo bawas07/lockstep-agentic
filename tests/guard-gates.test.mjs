@@ -397,6 +397,12 @@ const LOCALHOST = [
   bash("curl http://127.1.2.3/x -d x"),
   bash("curl http://LOCALHOST/x -d x"),
   bash("curl --url http://localhost/x -d x"),
+  // A quoted URL decided at run time after a static loopback host is fine.
+  bash('curl -s -H "Authorization: Bearer $T" "http://localhost:3030/api/v1/$ep${tl:+?timeline=$tl}"'),
+  bash('curl -d x "http://localhost/$HOME"'),
+  bash('curl -d x "http://localhost/$(echo x)"'),
+  bash('curl -d x "http://localhost:3030/api/v1/$ep"'),
+  bash('http "localhost:3000/$path"'),
 ];
 for (const c of LOCALHOST) test(`localhost: no decision at default switches: ${label(c)}`, () => assert.equal(run(c).decision, "allow", run(c).reason));
 
@@ -417,6 +423,10 @@ const LOCAL_ASK = [
   bash('curl -d x "$URL"'),
   bash("curl -d x $URL"),
   bash("curl -d x http://localhost/$(echo x)"),
+  bash('curl -d x "http://$HOST/path"'),
+  bash('curl -d x "http://localhost:$PORT/path"'),
+  bash('curl -d x "http://localhost$X/path"'),
+  bash('curl -d x "http://evil.com/$X"'),
   bash("curl -d x http://localhost{,.evil.com}/"),
   bash("http_proxy=http://p curl -d x http://localhost/"),
   bash("ALL_PROXY=http://p curl -d x http://localhost/"),

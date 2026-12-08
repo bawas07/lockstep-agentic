@@ -639,8 +639,11 @@ URL operand is loopback: `localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`,
 `0.0.0.0`, with optional `http`/`https`, port, path and userinfo (the host is
 what follows the last `@` of the authority, so `http://localhost@evil.com` is
 `evil.com`), and HTTPie/xh `:port/path` (not `://`). Not exempt: any other URL
-in the same command, a URL decided at run time, with a glob, a brace, a
-backslash or a trailing dot (`localhost.`), unquoted `$OPTS` or `"$@"`,
+in the same command, a URL whose authority is decided at run time, with a glob,
+a brace, a backslash or a trailing dot (`localhost.`), unquoted `$OPTS` or
+`"$@"`, and a dynamic port (`localhost:$PORT`; the dynamic part could inject
+`@host`). A dynamic path, query or fragment is exempt only when the static
+prefix already ends the authority with `/`, `?` or `#`.
 `-x`/`--proxy*`/`--preproxy`/`--socks*`, `--resolve`, `--connect-to`,
 `--unix-socket`, `-K`/`--config`, `--doh-url`/`--dns-servers`,
 `--expand-*`/`--variable`/`--proto-redir`, wget `-e`/`--execute`/`--config`/`-i`,

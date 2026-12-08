@@ -1,7 +1,7 @@
 {
   "name": "lockstep",
   "displayName": "Lockstep Agentic",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Human and agent move in lockstep: plan, build, independent review, verify and deploy one issue at a time, with explicit approval at every gate.",
   "author": {
     "name": "bawas07"

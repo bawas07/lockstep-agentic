@@ -1616,6 +1616,23 @@ function isLoopbackUrl(text, httpie) {
   return Boolean(ip && ip.slice(1).every((n) => Number(n) <= 255));
 }
 
+// A quoted URL may be decided at run time after a static loopback authority
+// (path, query or fragment). The dynamic part must not be able to change the
+// host: the static prefix must already end the authority with /, ? or #.
+function isLoopbackDynamicUrl(text, httpie) {
+  const at = text.search(/\$|\u0000/);
+  if (at <= 0) return false;
+  const prefix = text.slice(0, at);
+  if (!isLoopbackUrl(prefix, httpie)) return false;
+  let rest = prefix;
+  const scheme = rest.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  if (scheme) {
+    if (!/^https?$/i.test(scheme[1])) return false;
+    rest = rest.slice(scheme[0].length);
+  }
+  return rest !== rest.split(/[/?#]/, 1)[0];
+}
+
 function loopbackOnly(name, args, un, state) {
   if (state?.loopbackEnvUnsafe) return false;
   if ((un.assigns ?? []).some((a) => /^[A-Za-z_]*proxy=/i.test(a) || /^(CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME|XDG_CONFIG_HOME)=/.test(a))) return false;
@@ -1635,7 +1652,7 @@ function loopbackOnly(name, args, un, state) {
   if (!urls || !urls.length) return false;
   // "[::1]" reads as a shell glob; it is the only glob form accepted.
   const plainGlob = (u) => !u.glob || !/[*?[\]]/.test(u.text.replace("[::1]", ""));
-  return urls.every((u) => !u.dynamic && plainGlob(u) && !u.brace && isLoopbackUrl(u.text, !["curl", "wget"].includes(name)));
+  return urls.every((u) => plainGlob(u) && !u.brace && (u.dynamic ? isLoopbackDynamicUrl(u.text, !["curl", "wget"].includes(name)) : isLoopbackUrl(u.text, !["curl", "wget"].includes(name))));
 }
 
 // "gate" when an HTTP client sends data or reads options it cannot see (a
