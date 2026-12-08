@@ -103,10 +103,17 @@ memory.
 
 ### Tracker
 
-Read `.lockstep/config.json` for the component's tracker. For a local tracker,
-read `${CLAUDE_PLUGIN_ROOT}/trackers/local.md` and follow it for list, read,
-create, comment, update, close and link. List and read are free; the other five
-are writes: propose the exact path and content first.
+Read `.lockstep/config.json` for the component's tracker and route by
+`tracker.kind`:
+
+- `local` → `${CLAUDE_PLUGIN_ROOT}/trackers/local.md`
+- `github` → `${CLAUDE_PLUGIN_ROOT}/trackers/github.md`
+- `gitlab` → `${CLAUDE_PLUGIN_ROOT}/trackers/gitlab.md`
+
+Follow the adapter for list, read, create, comment, update, close and link. If
+the repository/project or the GitLab host is missing, ask the owner for the
+exact URL; never assume gitlab.com or a git remote. List and read are free; the
+other five are writes: propose the exact command and content first.
 
 ### Plan (fallback)
 

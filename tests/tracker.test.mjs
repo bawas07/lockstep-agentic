@@ -42,7 +42,7 @@ test("the entry skill routes tracker work to the adapter", () => {
   for (const operation of ["list", "read", "create", "comment", "update", "close", "link"]) {
     assert.ok(ENTRY.includes(operation), operation);
   }
-  assert.match(ENTRY, /propose the exact path and content first/i);
+  assert.match(ENTRY, /propose the exact (?:path|command) and content first/i);
   assert.ok(existsSync(join(PLUGIN, "trackers", "local.md")));
 });
 
