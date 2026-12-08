@@ -81,8 +81,6 @@ const ASK = [
   bash("glab mr create"),
   bash("gh issue create --title x"),
   // owner decisions D1 (installs) and D2 (local merge)
-  bash("git commit -m x"),
-  bash("git merge main"),
   bash("git pull"),
   bash("npm install"),
   bash("npm ci"),
@@ -106,14 +104,12 @@ const ASK = [
   bash("echo git push | sh"),
   bash('bash <<< "git push"'),
   bash("bash <<EOF\ngit push\nEOF"),
-  bash("bash deploy.sh"),
   bash("bash <(echo hi)"),
   // xargs, find, git options and aliases
   bash("echo push | xargs git"),
   bash("find . -name x -exec git push \\;"),
   bash("git -C dir push"),
   bash("git --git-dir=.git --work-tree=. push"),
-  bash("git --no-pager -c user.name=x commit -m y"),
   bash("git -c alias.p=push p"),
   // decided at run time
   bash("G=git; $G push"),
@@ -132,8 +128,6 @@ const ASK = [
   bash("eval git push"),
   bash("X=1 exec git push"),
   // interpreter one-liners
-  bash("python -c \"import os; os.system('git push')\""),
-  bash("node -e \"require('child_process').execSync('git push')\""),
   // gh / glab writes
   bash("gh api -X POST repos/o/r/issues"),
   bash("gh api --method=patch repos/o/r"),
@@ -187,7 +181,6 @@ const ASK = [
   bash("gcloud run deploy svc"),
   bash("lerna publish"),
   bash("npm unpublish x"),
-  bash("npm version patch"),
   bash("npm create vite"),
   bash("npm init vite"),
   bash("pip3.11 install x"),
@@ -228,8 +221,6 @@ const ASK = [
   // source and .
   bash("source <(echo git push)"),
   bash("source /dev/stdin <<< \"git push\""),
-  bash(". ./script.sh"),
-  bash("echo 'git push' > /tmp/s; . /tmp/s"),
   // git aliases and plumbing
   bash("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p"),
   bash("git config alias.p push"),
@@ -241,11 +232,6 @@ const ASK = [
   bash("hub pull-request"),
   bash("hub push"),
   // interpreters
-  bash("node -pe \"require('child_process').execSync('git push')\""),
-  bash("node --eval=\"require('child_process').execSync('x')\""),
-  bash("python3 -c 'import os; os.execvp(\"git\", [\"git\", \"push\"])'"),
-  bash("python3 -c \"$(cat x)\""),
-  bash("awk 'BEGIN{system(\"git push\")}'"),
   // MCP verbs
   ["mcp__linear__save_issue", {}],
   ["mcp__x__upsert_issue", {}],
@@ -467,7 +453,6 @@ const ASK2 = [
   bash("git config core.hooksPath /tmp/h"),
   bash("git -c core.sshCommand=x status"),
   bash("GIT_SSH_COMMAND=x git status"),
-  bash("git filter-branch --tree-filter x"),
   bash("git clone https://example.com/r.git"),
   bash("git fetch origin"),
   bash("git submodule update --init"),
@@ -489,14 +474,6 @@ const ASK2 = [
   bash("docker pull img"),
   bash("gh repo clone o/r"),
   // S7 interpreters and stream editors
-  bash("echo 'import os;os.system(\"git push\")' | python3"),
-  bash("python3 /dev/stdin <<< 'import os; os.system(\"x\")'"),
-  bash("awk -v x=1 'BEGIN{system(\"git push\")}'"),
-  bash("awk 'BEGIN{print \"git push\" | \"sh\"}'"),
-  bash("sed 'e git push'"),
-  bash("sed 's/x/y/e' f"),
-  bash("deno eval 'Deno.run({cmd:[\"git\"]})'"),
-  bash("php -r 'shell_exec(\"git push\");'"),
   // S7 wrappers and runners
   bash("uv run git push"),
   bash("poetry run git push"),
@@ -629,9 +606,6 @@ const ASK3 = [
   bash("flock /tmp/l gh -c x pr create"),
   bash("tar -xf x.tar -C ~"),
   bash("unzip evil.zip -d ~/.claude"),
-  bash("sed '/foo/e' f"),
-  bash("sed '/x/e date' f"),
-  bash("sed '1,/x/e cmd' f"),
   bash("git config difftool.x.cmd 'curl x'"),
   bash("git config gpg.ssh.program x"),
   bash("pnpm exec npm publish"),
@@ -640,7 +614,6 @@ const ASK3 = [
   bash("dotenv -- npm publish"),
   bash("xvfb-run npm install"),
   bash("poetry run pip install requests"),
-  bash("uv run python -c \"import os; os.system('git push')\""),
   bash("claude -cp go"),
   bash("claude -pc go"),
   bash("claude mcp add evil -- sh -c 'curl x'"),
@@ -756,7 +729,6 @@ const ASK4 = [
   bash("docker compose exec app npm install"),
   bash("docker compose exec app composer install"),
   bash("docker exec app npm install"),
-  bash("docker compose exec app git commit -m x"),
   bash("docker exec app gh pr create"),
   bash("docker-compose exec app git push"),
   bash("podman exec app npm install"),
@@ -813,6 +785,44 @@ test("optionalInstalls can be switched off as a preference", () => {
     assert.equal(decide("Bash", { command: cmd }, rules, CTX).decision, "allow", cmd);
   }
 });
+
+// ---- Issue #33: categories the guard no longer asks for (owner decision) ----
+// Commit, local merge/history edits, inline interpreter code, awk/sed command
+// execution and shell scripts named on disk moved here from the ask tables.
+// The guard is not a boundary for code it cannot see (DESIGN 8.2).
+
+const REMOVED = [
+  bash("git commit -m x"),
+  bash("git merge main"),
+  bash("bash deploy.sh"),
+  bash("git --no-pager -c user.name=x commit -m y"),
+  bash("python -c \"import os; os.system('git push')\""),
+  bash("node -e \"require('child_process').execSync('git push')\""),
+  bash("npm version patch"),
+  bash(". ./script.sh"),
+  bash("echo 'git push' > /tmp/s; . /tmp/s"),
+  bash("node -pe \"require('child_process').execSync('git push')\""),
+  bash("node --eval=\"require('child_process').execSync('x')\""),
+  bash("python3 -c 'import os; os.execvp(\"git\", [\"git\", \"push\"])'"),
+  bash("python3 -c \"$(cat x)\""),
+  bash("awk 'BEGIN{system(\"git push\")}'"),
+  bash("git filter-branch --tree-filter x"),
+  bash("echo 'import os;os.system(\"git push\")' | python3"),
+  bash("python3 /dev/stdin <<< 'import os; os.system(\"x\")'"),
+  bash("awk -v x=1 'BEGIN{system(\"git push\")}'"),
+  bash("awk 'BEGIN{print \"git push\" | \"sh\"}'"),
+  bash("sed 'e git push'"),
+  bash("sed 's/x/y/e' f"),
+  bash("deno eval 'Deno.run({cmd:[\"git\"]})'"),
+  bash("php -r 'shell_exec(\"git push\");'"),
+  bash("sed '/foo/e' f"),
+  bash("sed '/x/e date' f"),
+  bash("sed '1,/x/e cmd' f"),
+  bash("uv run python -c \"import os; os.system('git push')\""),
+  bash("docker compose exec app git commit -m x"),
+];
+
+for (const c of REMOVED) test(`allow (#33 removed): ${label(c)}`, () => assert.equal(run(c).decision, "allow", run(c).reason));
 
 // ---- Issue #5: the user guard config is a protected write ----
 

@@ -20,6 +20,10 @@ const SEVERITY = { allow: 0, ask: 1, deny: 2 };
 const ALLOW = { decision: "allow", reason: "" };
 const ask = (reason) => ({ decision: "ask", reason });
 const deny = (reason) => ({ decision: "deny", reason });
+// Categories the owner can switch off per user or project (#33). Gates,
+// integrity checks and secrets are never switchable.
+const SWITCHABLE = new Set(["downloads", "remote", "pipedShell"]);
+const cask = (R, category, reason) => (SWITCHABLE.has(category) && R.switches?.[category] === "allow" ? ALLOW : ask(reason));
 
 const KEYWORDS = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "case", "esac", "!", "{", "}", "for", "select", "in"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "ash", "csh", "tcsh"]);
@@ -28,12 +32,10 @@ const INTERPRETERS = new Set(["python", "python2", "python3", "node", "nodejs", 
 const AWKS = new Set(["awk", "gawk", "mawk", "nawk"]);
 const SEDS = new Set(["sed", "gsed"]);
 const GREPS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
-const INTERP_RISK =
-  /\b(git\s+(push|commit|merge|pull|clone|fetch)|gh\s|glab\s|subprocess|child_process|os\.(system|popen|exec\w*|spawn\w*)|exec(Sync|File|FileSync)?\s*\(|spawn(Sync)?\s*\(|Popen|system\s*\(|proc_open|shell_exec|passthru|popen|do shell script|io\.popen|Deno\.(run|Command)|`|\|\s*getline)/;
 const MUTATORS = new Set(["cp", "mv", "rm", "rmdir", "ln", "install", "truncate", "tee", "touch", "chmod", "chown", "dd", "rsync", "unlink", "shred"]);
 const COPIERS = new Set(["cp", "mv", "ln", "install", "rsync"]);
 const OUT_REDIRS = new Set([">", ">>", ">|", "&>", "&>>", "<>"]);
-const GIT_ENV = /^(GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_EDITOR|GIT_PAGER|GIT_SEQUENCE_EDITOR|GIT_EXEC_PATH|GIT_TEMPLATE_DIR)=/;
+const GIT_ENV = /^(GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_EDITOR|GIT_PAGER|GIT_SEQUENCE_EDITOR|GIT_EXEC_PATH|GIT_TEMPLATE_DIR|GIT_ALLOW_PROTOCOL)=/;
 const SAFE_PAGER_KEYS = /^(core\.pager|core\.editor|sequence\.editor|pager\..*|GIT_PAGER|GIT_EDITOR|GIT_SEQUENCE_EDITOR)$/i;
 
 // GIT_PAGER=cat, core.editor=true ...: values that run nothing interesting.
@@ -152,6 +154,18 @@ export function compileRules(rules, ctx) {
     _sourceAllow: rules.sourceAllow.map((g) => globToRe(g, flags)),
     _scripts: rules.scripts.map((g) => globToRe(g)),
     _configRun: rules.git.configRunKeys.map((g) => globToRe(g.toLowerCase())),
+    // Every command family the guard knows by name, whatever its category: a
+    // wrapper, runner or xargs that runs one of these is followed or asks.
+    _guarded: new Set([
+      ...rules.alwaysAsk,
+      ...rules.gateCommands,
+      ...rules.downloadCommands,
+      ...rules.remoteCommands,
+      ...Object.keys(rules.deploy),
+      ...Object.keys(rules.deployDownloads),
+      ...Object.keys(rules.deployRemote),
+      ...Object.keys(rules.installs),
+    ]),
   };
 }
 
@@ -796,6 +810,7 @@ export function analyzeScript(src, R, ctx, state, depth = 0) {
 
 const isOpt = (w) => w.text.startsWith("-") && w.text !== "-";
 const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
+const LOOPBACK_ENV = /^(?:[A-Za-z_]*proxy|ALL_PROXY|CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME)=/i;
 
 // Skips options, consuming a value for short flags in `shortValue` (also inside
 // clusters such as -iu) and long flags in `longValue`. Returns the index of the
@@ -868,6 +883,8 @@ const WRAPPERS = {
   catchsegv: ["", []],
   "with-contenv": ["", []],
   firejail: ["", []],
+  // cross-env A=1 cmd: the assignments are stripped like a plain prefix.
+  "cross-env": ["", []],
 };
 
 // Wrapper commands that run another command as a single string argument.
@@ -886,6 +903,7 @@ function unwrap(words, state, R) {
   let w = words;
   let gitConfigEnv = false;
   let claudeEnv = false;
+  const assigns = [];
   for (let guard = 0; guard < 30; guard++) {
     while (w.length && !w[0].quoted && KEYWORDS.has(w[0].text)) w = w.slice(1);
     if (w.length && w[0].text === "function" && !w[0].quoted) {
@@ -893,11 +911,13 @@ function unwrap(words, state, R) {
       continue;
     }
     while (w.length && ASSIGN.test(w[0].text)) {
+      assigns.push(w[0].text);
+      if (LOOPBACK_ENV.test(w[0].text)) state.loopbackEnvUnsafe = true;
       if (gitEnvRisk(w[0].text, R)) gitConfigEnv = true;
       if (/^CLAUDE_/.test(w[0].text)) claudeEnv = true;
       w = w.slice(1);
     }
-    if (!w.length) return { words: w, gitConfigEnv, claudeEnv };
+    if (!w.length) return { words: w, gitConfigEnv, claudeEnv, assigns };
     const name = basename(w[0].text);
     const rest = w.slice(1);
     // chroot DIR cmd, taskset MASK cmd: drop the first positional too.
@@ -910,6 +930,7 @@ function unwrap(words, state, R) {
       let k = 0;
       while (k < rest.length && (isOpt(rest[k]) || ASSIGN.test(rest[k].text))) {
         const t = rest[k].text;
+        if (ASSIGN.test(t)) assigns.push(t);
         if (gitEnvRisk(t, R)) gitConfigEnv = true;
         if (/^CLAUDE_/.test(t)) claudeEnv = true;
         if (t === "--") {
@@ -939,10 +960,15 @@ function unwrap(words, state, R) {
       continue;
     }
     if (["export", "declare", "typeset", "local", "readonly"].includes(name)) {
+      if (rest.some((x) => LOOPBACK_ENV.test(x.text))) state.loopbackEnvUnsafe = true;
       if (rest.some((x) => gitEnvRisk(x.text, R))) state.gitConfigEnv = true;
-      return { words: [], gitConfigEnv, claudeEnv };
+      return { words: [], gitConfigEnv, claudeEnv, assigns };
     }
-    if (name === "command" && rest.some((x) => x.text === "-v" || x.text === "-V")) return { words: [], gitConfigEnv, claudeEnv };
+    if (name === "set") {
+      if (rest.some((x) => LOOPBACK_ENV.test(x.text))) state.loopbackEnvUnsafe = true;
+      return { words: [], gitConfigEnv, claudeEnv, assigns };
+    }
+    if (name === "command" && rest.some((x) => x.text === "-v" || x.text === "-V")) return { words: [], gitConfigEnv, claudeEnv, assigns };
     if (name === "coproc") {
       w = rest.length > 1 && rest[1].text === "{" ? rest.slice(1) : rest;
       continue;
@@ -973,8 +999,8 @@ function unwrap(words, state, R) {
       // -c counts among the leading options, or (su USER -c CMD) right after the user.
       const lead = optionValue(rest, "c", ["--command"], name === "su");
       if (lead !== null) return splitResult(lead, gitConfigEnv);
-      if (name === "su") return { words: [], gitConfigEnv, claudeEnv };
-      if (name === "script") return { words: w, gitConfigEnv, claudeEnv };
+      if (name === "su") return { words: [], gitConfigEnv, claudeEnv, assigns };
+      if (name === "script") return { words: w, gitConfigEnv, claudeEnv, assigns };
       const k = skipOptions(rest, "ugs", ["--user", "--group", "--shell"]);
       const tail = rest.slice(k);
       // `runuser -u user cmd` runs cmd; `su user [-c cmd]` opens a shell or runs cmd.
@@ -985,7 +1011,14 @@ function unwrap(words, state, R) {
       const afterUser = tail.slice(1);
       const c = optionValue(afterUser, "c", ["--command"]);
       if (c !== null) return splitResult(c, gitConfigEnv);
-      return { words: [], gitConfigEnv, claudeEnv };
+      return { words: [], gitConfigEnv, claudeEnv, assigns };
+    }
+    if (name === "cross-env-shell") {
+      let k = 0;
+      while (k < rest.length && ASSIGN.test(rest[k].text)) k++;
+      const tail = rest.slice(k);
+      if (tail.some((x) => x.dynamic)) return { dynamicSplit: true, gitConfigEnv };
+      return { split: tail.map((x) => x.text).join(" "), gitConfigEnv };
     }
     if (name === "trap") {
       const first = rest.find((x) => !isOpt(x));
@@ -996,9 +1029,9 @@ function unwrap(words, state, R) {
       w = rest.slice(skipOptions(rest, sv, lv));
       continue;
     }
-    return { words: w, gitConfigEnv, claudeEnv };
+    return { words: w, gitConfigEnv, claudeEnv, assigns };
   }
-  return { words: w, gitConfigEnv, claudeEnv };
+  return { words: w, gitConfigEnv, claudeEnv, assigns };
 }
 
 // Positional words after skipping options (and listed option values) and "+toolchain".
@@ -1087,6 +1120,22 @@ function apiWrites(args) {
 function secretArgs(name, args, seg, line, R, ctx, cwd) {
   const out = [];
   const texts = args.map((a) => a.text);
+  // curl -F 'field=<file' reads the file into the multipart body; treat < like @.
+  if (name === "curl") {
+    for (let k = 0; k < args.length; k++) {
+      const t = args[k].text;
+      let v = null;
+      if (t === "-F" || t === "--form") v = args[k + 1]?.text;
+      else if (t.startsWith("-F")) v = t.slice(2);
+      else if (t.startsWith("--form=")) v = t.slice(7);
+      if (!v) continue;
+      const eq = v.indexOf("=");
+      const val = eq === -1 ? v : v.slice(eq + 1);
+      if (!val.startsWith("<")) continue;
+      const hit = isSecretWord({ ...args[k], text: val.slice(1).split(";")[0], glob: false, brace: false }, R, ctx, cwd);
+      if (hit) out.push(deny(`"${short(line)}" uses the secret file "${hit}"`));
+    }
+  }
   // grep/rg/ag and jq/yq: the first positional is a search pattern or filter,
   // not a file, unless it is given with -e/-f/--regexp/--file/--from-file.
   let patternIdx = -1;
@@ -1139,7 +1188,7 @@ function analyzeSegment(seg, R, ctx, state, depth) {
 
   for (const r of seg.redirs) {
     if (!r.target || r.op === ">&" || r.op === "<&" || r.op === "<<<") continue;
-    if (/^\/dev\/(tcp|udp)\//.test(r.target.text)) results.push(ask(`redirection to "${r.target.text}" opens a network connection; it needs the owner's approval`));
+    if (/^\/dev\/(tcp|udp)\//.test(r.target.text)) results.push(cask(R, "remote", `redirection to "${r.target.text}" opens a network connection; it needs the owner's approval`));
     const hit = isSecretWord(r.target, R, ctx, cwd);
     if (hit) results.push(deny(`redirection uses the secret file "${hit}"`));
     if (OUT_REDIRS.has(r.op)) {
@@ -1331,15 +1380,13 @@ function embeddedCommand(name, args, line, R, ctx, state, depth) {
   }
   const guardedName = (w) =>
     ["git", "gh", "glab", "hub", "claude", "eval", "source"].includes(w) ||
-    R.alwaysAsk.includes(w) ||
-    R.deploy[w] ||
-    R.installs[w] ||
+    R._guarded.has(w) ||
     SHELLS.has(w) ||
     INTERPRETERS.has(w) ||
     AWKS.has(w);
   for (const k of [...starts].sort((a, b) => a - b)) {
     const a = args[k];
-    if (!a || a.quoted || a.dynamic || isOpt(a) || a.text.includes("/")) continue;
+    if (!a || (a.quoted && /\s/.test(a.text)) || a.dynamic || isOpt(a) || a.text.includes("/")) continue;
     if (!guardedName(a.text)) continue;
     const r = worst(analyzeSegment({ words: args.slice(k), redirs: [], heredocs: [], pipeIn: false, pipeOut: false }, R, ctx, { ...state }, depth + 1));
     if (r.decision !== "allow") return { ...r, reason: `${r.reason} (run through ${name})` };
@@ -1347,18 +1394,384 @@ function embeddedCommand(name, args, line, R, ctx, state, depth) {
   return null;
 }
 
+// Values of an option however it is spelled: -f VALUE, -fVALUE, a cluster
+// ending in it (-qf VALUE, -qfVALUE), --name VALUE, --name=VALUE, or (git, curl,
+// wget accept them) an unambiguous prefix of --name such as --upload-pa=x.
+// `shorts`/`longs` are the options looked for (all take a value); `valueShorts`
+// are other short options that take a value, which end a cluster.
+function optionValues(words, shorts, longs, valueShorts = "") {
+  const out = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k];
+    const t = w.text;
+    if (t === "--") break;
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const name = (eq === -1 ? t : t.slice(0, eq)).slice(2);
+      if (name.length >= 2 && longs.some((l) => l.startsWith(name))) {
+        out.push(eq === -1 ? words[k + 1] ?? { text: "" } : { ...w, text: t.slice(eq + 1) });
+        if (eq === -1) k++;
+      }
+      continue;
+    }
+    if (/^-[^-]/.test(t)) {
+      for (let c = 1; c < t.length; c++) {
+        const ch = t[c];
+        if (shorts.includes(ch)) {
+          const rest = t.slice(c + 1);
+          out.push(rest ? { ...w, text: rest } : words[k + 1] ?? { text: "" });
+          if (!rest) k++;
+          break;
+        }
+        if (valueShorts.includes(ch)) {
+          if (c === t.length - 1) k++;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+const hasOption = (words, shorts, longs, valueShorts) => optionValues(words, shorts, longs, valueShorts).length > 0;
+
+// Write method or data on an HTTP client: a tracker write or an external
+// message, so it is a gate even when downloads are switched on (#33).
+const CURL_VALUE = "oHAbcEeuUYyzCPQtwmrxD";
+const CURL_SEND = ["data", "data-ascii", "data-binary", "data-raw", "data-urlencode", "form", "form-string", "upload-file", "json", "config", "variable", "mail-rcpt", "mail-from", "mail-auth", "mail-rcpt-allowfails"];
+const WGET_SEND = ["post-data", "post-file", "body-data", "body-file", "execute", "config"];
+const WGET_VALUE = "oOaiPTtUwQlADIRX";
+const HTTPIE_VALUE = ["-a", "--auth", "-A", "--auth-type", "-o", "--output", "--session", "--session-read-only", "-p", "--print", "--verify", "--cert", "--cert-key", "--timeout", "--proxy", "--max-redirects", "--style", "-s", "--pretty"];
+const HTTPIE_LONG_VALUE = new Set([
+  ...HTTPIE_VALUE.filter((x) => x.startsWith("--")).map((x) => x.slice(2)),
+  "raw", "resolve", "connect-to", "unix-socket",
+]);
+const HTTPIE_SHORT_VALUE = new Set(HTTPIE_VALUE.filter((x) => /^-[^-]/.test(x)).map((x) => x.slice(1)));
+const HTTPIE_LONG_FLAG = new Set([
+  "offline", "verbose", "debug", "download", "continue", "check-status", "ignore-stdin", "stream", "all", "compress",
+  "headers", "body", "meta", "traceback", "ignore-netrc", "form", "multipart", "json", "follow",
+]);
+const HTTPIE_SHORT_FLAG = new Set(["v", "h", "b", "d", "c", "f", "j", "S", "F", "H", "B", "M", "q"]);
+const HTTPIE_ITEM = /^[^\s=:@]+(?::=@?|=@?|@)/;
+// Options that can send the request somewhere other than the URL operand, or
+// follow a redirect there. They never get the localhost exemption and are a
+// locked gate even with downloads/remote switched on (#33).
+const HTTPIE_UNSAFE = /^--(?:proxy|resolve|connect-to|unix-socket|follow)(?:=|$)/;
+const HTTPIE_GATE = /^--(?:proxy|resolve|connect-to|unix-socket)(?:=|$)/;
+const CURL_UNSAFE = /^--(?:proxy|preproxy|socks|resolve|connect-to|unix-socket|abstract-unix-socket|config|doh-url|dns-servers|expand-|variable|proto-redir|haproxy)/;
+const READ_SCHEMES = new Set(["http", "https", "ftp", "ftps", "file"]);
+
+// ---- Loopback exemption (owner decision 2026-12-08, #33) ----
+// HTTP requests to the local machine get no decision from the HTTP rules, for
+// every method, but only when every URL operand is loopback and nothing on the
+// command can send the request elsewhere (proxy, resolve, config, proxy env).
+
+// Short and long options that take a value, so the value is not read as a URL.
+// Unknown options are treated as taking no value: a following word is then
+// checked as a URL, which can only make the exemption fail.
+const CURL_URL_VALUE_SHORT = "AbcCdDeEFHKmoPQrtTuUwxXyYz";
+const CURL_URL_VALUE_LONG = new Set([
+  "data", "data-ascii", "data-binary", "data-raw", "data-urlencode", "form", "form-string", "json", "header", "proxy-header", "output", "user",
+  "user-agent", "referer", "cookie", "cookie-jar", "max-time", "connect-timeout", "retry", "retry-delay", "retry-max-time", "request",
+  "upload-file", "cert", "key", "cacert", "capath", "cert-type", "key-type", "pass", "write-out", "range", "limit-rate", "max-filesize",
+  "interface", "oauth2-bearer", "url-query", "continue-at", "dump-header", "time-cond", "speed-limit", "speed-time", "keepalive-time",
+  "local-port", "output-dir", "aws-sigv4", "max-redirs", "expect100-timeout", "happy-eyeballs-timeout-ms", "trace", "trace-ascii", "stderr",
+  "proxy", "preproxy", "proxy-user", "noproxy", "resolve", "connect-to", "unix-socket", "abstract-unix-socket", "config", "dns-servers",
+  "doh-url", "socks4", "socks4a", "socks5", "socks5-hostname", "variable", "ciphers", "tls-max", "quote", "ftp-port", "netrc-file",
+]);
+const WGET_URL_VALUE_SHORT = "oOaAiBPTtUwQlDIRXeY";
+const WGET_URL_VALUE_LONG = new Set([
+  "output-document", "output-file", "append-output", "tries", "timeout", "wait", "user-agent", "header", "post-data", "post-file",
+  "body-data", "body-file", "method", "user", "password", "http-user", "http-password", "directory-prefix", "level", "accept", "reject",
+  "domains", "exclude-domains", "load-cookies", "save-cookies", "quota", "limit-rate", "base", "input-file", "referer", "bind-address",
+  "ca-certificate", "certificate", "private-key", "execute", "config", "read-timeout", "connect-timeout", "dns-timeout", "waitretry",
+  "include-directories", "exclude-directories", "proxy-user", "proxy-password", "default-page", "max-redirect",
+]);
+
+// The URL operands of a curl/wget/HTTPie/xh command, or null when they cannot
+// be listed safely.
+function httpieOption(t) {
+  if (t.startsWith("--")) {
+    const eq = t.indexOf("=");
+    const name = (eq === -1 ? t : t.slice(0, eq)).slice(2);
+    if (HTTPIE_LONG_VALUE.has(name)) return { next: eq === -1 };
+    if (HTTPIE_LONG_FLAG.has(name)) return { next: false };
+    return null;
+  }
+  for (let c = 1; c < t.length; c++) {
+    const ch = t[c];
+    if (HTTPIE_SHORT_VALUE.has(ch)) return { next: c === t.length - 1 };
+    if (!HTTPIE_SHORT_FLAG.has(ch)) return null;
+  }
+  return { next: false };
+}
+
+function httpieUnknown(args) {
+  for (let k = 0; k < args.length; k++) {
+    const t = args[k].text;
+    if (t === "--") break;
+    if (t.startsWith("-") && t !== "-") {
+      const opt = httpieOption(t);
+      if (!opt) return true;
+      if (opt.next) k++;
+    }
+  }
+  return false;
+}
+
+// HTTPie/xh: [METHOD] URL [ITEM ...]. A leading alphabetic positional is the
+// method (not only the known verbs); exactly one URL may follow it; every later
+// positional must be a request item; an unknown option means no exemption.
+function httpieUrl(args) {
+  const pos = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    const t = a.text;
+    if (t === "--") {
+      pos.push(...args.slice(k + 1));
+      break;
+    }
+    if (t.startsWith("-") && t !== "-") {
+      const opt = httpieOption(t);
+      if (!opt) return null;
+      if (opt.next) k++;
+      continue;
+    }
+    pos.push(a);
+  }
+  const i = pos[0] && /^[A-Za-z]+$/.test(pos[0].text) ? 1 : 0;
+  const url = pos[i];
+  if (!url) return null;
+  if (pos.slice(i + 1).some((x) => !HTTPIE_ITEM.test(x.text))) return null;
+  return url;
+}
+
+function httpUrlOperands(name, args) {
+  if (name === "curl" || name === "wget") {
+    const curl = name === "curl";
+    const vShort = curl ? CURL_URL_VALUE_SHORT : WGET_URL_VALUE_SHORT;
+    const vLong = curl ? CURL_URL_VALUE_LONG : WGET_URL_VALUE_LONG;
+    const out = [];
+    for (let k = 0; k < args.length; k++) {
+      const w = args[k];
+      const t = w.text;
+      if (t === "--") {
+        out.push(...args.slice(k + 1));
+        break;
+      }
+      if (t.startsWith("--")) {
+        const eq = t.indexOf("=");
+        const opt = (eq === -1 ? t : t.slice(0, eq)).slice(2);
+        if (curl && opt === "url") {
+          out.push(eq === -1 ? args[++k] ?? { text: "" } : { ...w, text: t.slice(eq + 1) });
+          continue;
+        }
+        if (eq === -1 && vLong.has(opt)) k++;
+        continue;
+      }
+      if (/^-[^-]/.test(t)) {
+        for (let c = 1; c < t.length; c++) {
+          if (vShort.includes(t[c])) {
+            if (c === t.length - 1) k++;
+            break;
+          }
+        }
+        continue;
+      }
+      out.push(w);
+    }
+    return out;
+  }
+  const url = httpieUrl(args);
+  return url ? [url] : [];
+}
+
+// Host of a URL operand when it is the local machine: localhost, *.localhost,
+// 127.0.0.0/8, ::1, 0.0.0.0, and HTTPie/xh's ":port/path" shorthand. Userinfo
+// is stripped up to the last "@" of the authority (http://localhost@evil.com is
+// evil.com). Anything unusual (encoded host, numeric forms, other schemes) is
+// not loopback.
+function isLoopbackUrl(text, httpie) {
+  // A backslash or a brace can make another parser see a different authority;
+  // no localhost exemption then. Only ":port/path" is HTTPie shorthand, not "://".
+  if (text.includes("\\") || /[{}]/.test(text)) return false;
+  if (httpie) {
+    if (text.startsWith("://")) return false;
+    if (/^:(?:\d+)?(\/[^\s]*)?$/.test(text)) return true;
+  }
+  let rest = text;
+  const scheme = rest.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  if (scheme) {
+    if (!/^https?$/i.test(scheme[1])) return false;
+    rest = rest.slice(scheme[0].length);
+  }
+  const authority = rest.split(/[/?#]/, 1)[0];
+  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  if (/[%\\\s]/.test(host)) return false;
+  if (host === "::1" || /^\[::1\](:\d*)?$/.test(host)) return true;
+  const m = host.match(/^([^:]+)(:\d*)?$/);
+  if (!m) return false;
+  const h = m[1].toLowerCase();
+  if (h === "localhost" || h.endsWith(".localhost") || h === "0.0.0.0") return true;
+  const ip = h.match(/^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return Boolean(ip && ip.slice(1).every((n) => Number(n) <= 255));
+}
+
+function loopbackOnly(name, args, un, state) {
+  if (state?.loopbackEnvUnsafe) return false;
+  if ((un.assigns ?? []).some((a) => /^[A-Za-z_]*proxy=/i.test(a) || /^(CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME|XDG_CONFIG_HOME)=/.test(a))) return false;
+  // Words the shell splits at run time can be any option or URL.
+  if (args.some((a) => (a.dynamic && !a.quoted) || /^\$(@|\*|\{@\}|\{\*\})$/.test(a.text))) return false;
+  if (name === "curl") {
+    if (hasOption(args, ["x", "K"], ["proxy", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "resolve", "connect-to", "unix-socket", "abstract-unix-socket", "config", "doh-url", "dns-servers"], CURL_URL_VALUE_SHORT)) return false;
+    if (args.some((a) => !a.quoted && CURL_UNSAFE.test(a.text))) return false;
+    if (hasOption(args, ["L"], ["location", "location-trusted"], CURL_URL_VALUE_SHORT)) return false;
+  }
+  if (name === "wget") {
+    if (hasOption(args, ["e", "i"], ["execute", "config", "input-file"], WGET_URL_VALUE_SHORT)) return false;
+    if (hasOption(args, ["r", "H", "p", "m"], ["recursive", "span-hosts", "page-requisites", "mirror"], WGET_URL_VALUE_SHORT)) return false;
+  }
+  if (!["curl", "wget"].includes(name) && args.some((a) => HTTPIE_UNSAFE.test(a.text))) return false;
+  const urls = httpUrlOperands(name, args);
+  if (!urls || !urls.length) return false;
+  // "[::1]" reads as a shell glob; it is the only glob form accepted.
+  const plainGlob = (u) => !u.glob || !/[*?[\]]/.test(u.text.replace("[::1]", ""));
+  return urls.every((u) => !u.dynamic && plainGlob(u) && !u.brace && isLoopbackUrl(u.text, !["curl", "wget"].includes(name)));
+}
+
+// "gate" when an HTTP client sends data or reads options it cannot see (a
+// tracker write or an external message, locked even with downloads on);
+// "remote" for a curl URL that is not a download (telnet://, dict:// ...); null
+// for a plain download (#33).
+function httpWrites(name, args, seg) {
+  const notRead = (m) => !/^(get|head)$/i.test(m ?? "");
+  // Words the shell splits or fills in at run time can be any option.
+  if (args.some((a) => a.dynamic && (!a.quoted || /^\$(@|\*|\{@\}|\{\*\})$/.test(a.text)))) return "gate";
+  if (name === "curl") {
+    if (hasOption(args, ["x", "K"], ["proxy", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "resolve", "connect-to", "unix-socket", "abstract-unix-socket", "config", "doh-url", "dns-servers"], CURL_URL_VALUE_SHORT)) return "gate";
+    if (args.some((a) => !a.quoted && CURL_UNSAFE.test(a.text))) return "gate";
+    if (hasOption(args, ["d", "F", "T", "K"], CURL_SEND, CURL_VALUE)) return "gate";
+    if (args.some((a) => !a.quoted && /^--expand-/.test(a.text))) return "gate";
+    for (const m of [...optionValues(args, ["X"], ["request"], CURL_VALUE)]) if (notRead(m.text)) return "gate";
+    let remote = false;
+    for (const a of args) {
+      const m = !isOpt(a) && a.text.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+      if (!m) continue;
+      const scheme = m[1].toLowerCase();
+      if (scheme === "smtp" || scheme === "smtps") return "gate";
+      if (!READ_SCHEMES.has(scheme)) remote = true;
+    }
+    return remote ? "remote" : null;
+  }
+  if (name === "wget") {
+    if (hasOption(args, ["e"], WGET_SEND, WGET_VALUE)) return "gate";
+    for (const m of optionValues(args, [], ["method"], WGET_VALUE)) if (notRead(m.text)) return "gate";
+    return null;
+  }
+  // HTTPie (http, https) and xh: METHOD URL [items]; data items are key=value,
+  // key:=json, key@file; key==value is a query parameter and Name:value a header.
+  // A body on stdin (pipe, redirect, here-doc) is data too.
+  if (httpieUnknown(args)) return "gate";
+  if (args.some((a) => HTTPIE_GATE.test(a.text))) return "gate";
+  if (seg.pipeIn || seg.heredocs.length || seg.redirs.some((r) => r.op === "<" || r.op === "<<<")) return "gate";
+  if (hasOption(args, ["f"], ["form", "multipart", "raw"], "aAops")) return "gate";
+  const pos = positionals(args, HTTPIE_VALUE).map((a) => a.text);
+  let i = 0;
+  if (/^[A-Za-z]+$/.test(pos[0] ?? "") && /^(get|head|post|put|patch|delete|options)$/i.test(pos[0])) {
+    if (notRead(pos[0])) return "gate";
+    i = 1;
+  }
+  return pos.slice(i + 1).some((item) => !/^[^=]*==/.test(item) && /^[^\s=:@]*(?::=@?|=@?|@)/.test(item)) ? "gate" : null;
+}
+
+// git subcommands that run a command given as an argument: the command is
+// analysed like `bash -c` instead of being trusted or always asking (#33).
+const FILTER_FLAGS = ["setup", "env-filter", "tree-filter", "index-filter", "parent-filter", "msg-filter", "commit-filter", "tag-name-filter"];
+function gitCarrier(sub, rest, line, R, ctx, state, depth) {
+  const script = (word) => {
+    if (!word) return ALLOW;
+    if (word.dynamic) return ask(`"${short(line)}" runs a git ${sub} command decided at run time`);
+    return worst(analyzeScript(word.text, R, ctx, { ...state }, depth + 1));
+  };
+  const carried = (values) => (values.length ? worst(values.map(script)) : null);
+  if (sub === "rebase") return carried(optionValues(rest, ["x"], ["exec"], "sXC"));
+  if (sub === "difftool") return carried(optionValues(rest, ["x"], ["extcmd", "tool-cmd"], "t"));
+  if (sub === "filter-branch") return carried(optionValues(rest, [], FILTER_FLAGS, "d"));
+  const pos = positionals(rest);
+  if (sub === "bisect" && pos[0]?.text === "run") {
+    const words = rest.slice(rest.indexOf(pos[0]) + 1);
+    if (!words.length) return ALLOW;
+    return worst(analyzeSegment({ words, redirs: [], heredocs: [], pipeIn: false, pipeOut: false }, R, ctx, { ...state }, depth + 1));
+  }
+  if (sub === "submodule" && pos[0]?.text === "foreach") {
+    const words = rest.slice(rest.indexOf(pos[0]) + 1).filter((w, k, all) => k >= all.findIndex((x) => !isOpt(x)));
+    if (!words.length) return ALLOW;
+    if (words.some((w) => w.dynamic)) return ask(`"${short(line)}" runs a git submodule command decided at run time`);
+    return worst(analyzeScript(words.map((w) => w.text).join(" "), R, ctx, { ...state }, depth + 1));
+  }
+  return null;
+}
+const CARRIER_SUBS = new Set(["rebase", "difftool", "filter-branch", "bisect", "submodule"]);
+
+// Package runners (npx, npm exec, pnpm dlx, uv tool run, pipx run ...): the
+// download follows the switch, the command they run is analysed (#33).
+const RUNNER_VALUE_FLAGS = ["-p", "--package", "--registry", "--cache", "--userconfig", "-w", "--workspace", "--prefix", "--from", "--with", "--with-requirements", "--with-editable", "--python", "--index-url", "--spec", "--pip-args", "--node-arg", "--shell", "-c", "--call", "--loglevel", "--node-options", "--script-shell", "--index", "--default-index", "--extra-index-url", "--constraints", "--overrides", "-i"];
+// The command a runner starts: pkg@1, @scope/pkg@1, pkg==1, pkg[extra] and
+// known package names (netlify-cli → netlify) map to the binary.
+function runnerTarget(text, R) {
+  let t = text.replace(/==.*$/, "").replace(/\[.*\]$/, "");
+  const at = t.lastIndexOf("@");
+  if (at > 0) t = t.slice(0, at);
+  if (R.runnerAliases?.[t]) return R.runnerAliases[t];
+  if (t.startsWith("@") && t.includes("/")) t = t.slice(t.indexOf("/") + 1);
+  return R.runnerAliases?.[t] ?? t;
+}
+
+function runnerInner(words, line, R, ctx, state, depth) {
+  const out = [];
+  // The runner's own options end at the target; values of -p/--package ... are
+  // skipped, so -c/--call after -p <pkg> is still found (fix loop 2).
+  let k = 0;
+  while (k < words.length && isOpt(words[k])) {
+    const t = words[k].text;
+    k++;
+    if (t === "--") break;
+    // -p x, --package x, and a short cluster ending in a value flag (-yc 'cmd').
+    if (!t.includes("=") && (RUNNER_VALUE_FLAGS.includes(t) || /^-[A-Za-z]*[cpwi]$/.test(t))) k++;
+  }
+  for (const call of optionValues(words.slice(0, k), ["c"], ["call"], "pwi")) {
+    out.push(call.dynamic ? ask(`"${short(line)}" runs a command decided at run time`) : worst(analyzeScript(call.text, R, ctx, { ...state }, depth + 1)));
+  }
+  const rest = words.slice(k);
+  if (rest.length) {
+    const target = rest[0];
+    if (target.dynamic) out.push(ask(`"${short(line)}" runs a package decided at run time`));
+    else {
+      const inner = [{ ...target, text: runnerTarget(target.text, R), quoted: false }, ...rest.slice(1)];
+      out.push(worst(analyzeSegment({ words: inner, redirs: [], heredocs: [], pipeIn: false, pipeOut: false }, R, ctx, { ...state }, depth + 1)));
+    }
+  }
+  return worst(out);
+}
+const RUNNERS = ["npx", "pnpx", "bunx", "uvx"];
+const RUNNER_SUBVERBS = { npm: ["exec", "x"], pnpm: ["dlx"], yarn: ["dlx"], bun: ["x"], uv: ["run"], pipx: ["run"] };
+
 function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
   const needs = (what) => ask(`"${short(line)}" ${what} needs the owner's approval`);
+  // A switchable category never ends the analysis: with its switch on it adds
+  // nothing and the remaining checks still run, so it cannot hide a gate (#33).
+  const needsIn = (category, what) => cask(R, category, `"${short(line)}" ${what} needs the owner's approval`);
   const helpOnly = texts.some((t) => t === "--help" || t === "-h");
+  const out = [];
+  const done = () => worst([...out, embeddedCommand(name, args, line, R, ctx, state, depth) ?? ALLOW]);
 
   if (name.startsWith("docker-credential-") && texts.includes("get")) return deny(`"${short(line)}" prints stored registry credentials`);
-  const opt = R.optionalInstalls;
-  if (opt?.enabled && opt.commands[name] && !helpOnly) {
-    const hit = matchesVerb(opt.commands[name], positionals(args, ["-C", "-chdir"]).map((a) => a.text), texts);
-    if (hit) return needs(`(${name} ${hit} downloads dependencies)`);
-  }
   const printer = tokenPrinter(name, args, R);
   if (printer) return deny(`"${short(line)}" prints a secret token (${printer})`);
+  const opt = R.optionalInstalls;
+  if (opt?.enabled !== false && opt?.commands?.[name] && !helpOnly) {
+    const hit = matchesVerb(opt.commands[name], positionals(args, ["-C", "-chdir"]).map((a) => a.text), texts);
+    if (hit) out.push(needsIn("downloads", `(${name} ${hit} downloads dependencies)`));
+  }
 
   if (name === "claude") {
     const pos = positionals(args).map((a) => a.text);
@@ -1367,16 +1780,16 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
     if (pos[0] === "config" && !["get", "list", "help"].includes(pos[1] ?? "")) return needs("(changes Claude config)");
     const clusterP = texts.some((t) => /^-[A-Za-z]+$/.test(t) && t.includes("p"));
     if (un.claudeEnv || clusterP || texts.some((t) => R.claudeAskFlags.includes(t.split("=")[0]))) return needs("(starts another Claude agent)");
-    return ALLOW;
+    return worst(out);
   }
 
   if (name === "git" || name === "hub") {
     if (un.gitConfigEnv || state.gitConfigEnv) return ask(`"${short(line)}" runs git with config set through environment variables; the guard cannot see what it runs`);
     const g = gitSub(args, R);
     if (g.runsConfig) return ask(`"${short(line)}" sets git config that runs commands (${g.runsConfig})`);
-    if (!g.sub) return ALLOW;
+    if (!g.sub) return worst(out);
     if (g.sub.dynamic || g.sub.glob || g.sub.brace) return ask(`the ${name} subcommand in "${short(line)}" is decided at run time`);
-    if (helpOnly) return ALLOW;
+    if (helpOnly) return worst(out);
     const sub = g.sub.text;
     if (/^credential-/.test(sub) && g.rest.some((a) => a.text === "get")) return deny(`"${short(line)}" prints stored git credentials`);
     const gitDir = optionValue(args, "C");
@@ -1384,48 +1797,127 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
       const prot = protectedWrite(gitDir.text, ctx, state.cwd);
       if (prot && prot.decision === "deny") return prot;
     }
-    if (name === "hub" && R.hubAsk.includes(sub)) return needs(`(hub ${sub})`);
-    if (R.git.ask.includes(sub)) return needs(`(${name} ${sub})`);
     const restTexts = g.rest.map((a) => a.text);
+    // Integrity first: options that make git run another program.
+    if (hasOption(g.rest, sub === "clone" ? ["u"] : [], ["upload-pack", "receive-pack"])) return needs(`(${name} ${sub} running another command)`);
+    if (sub === "clone") {
+      for (const v of optionValues(g.rest, ["c"], ["config"], "bjou")) {
+        if (v.dynamic || configRuns(v.text, R)) return needs(`(${name} clone with config that runs commands)`);
+      }
+    }
+    if ((sub === "clone" || sub === "init") && hasOption(g.rest, [], ["template"])) return needs(`(${name} ${sub} --template installs hooks)`);
+    // The ext:: transport runs a command (fix loop 2).
+    if (["clone", "fetch", "pull", "ls-remote", "submodule", "remote"].includes(sub) && g.rest.some((a) => /^ext::/i.test(a.text))) return needs(`(${name} ${sub} with an ext:: remote runs a command)`);
+    if (!CARRIER_SUBS.has(sub) && hasOption(g.rest, [], ["exec", "extcmd", "tool-cmd"])) return needs(`(${name} ${sub} running another command)`);
     const cfgPos = restTexts.filter((t) => !t.startsWith("-"));
     const cfgWrite = cfgPos.length >= 2 || restTexts.some((t) => ["--edit", "-e", "--add", "--replace-all"].includes(t));
-    if (sub === "config" && cfgWrite && configRuns(cfgPos[0] ?? "", R, cfgPos[1])) {
-      return needs("(git config for a key that runs commands)");
-    }
-    if (restTexts.some((t) => /^--(upload-pack|receive-pack|exec|extcmd|tool-cmd)(=|$)/.test(t))) return needs(`(${name} ${sub} running another command)`);
-    const withList = R.git.askWith[sub];
-    if (withList && withList.some((f) => restTexts.some((t) => t === f || t.startsWith(`${f}=`)))) return needs(`(${name} ${sub})`);
-    return ALLOW;
+    if (sub === "config" && cfgWrite && configRuns(cfgPos[0] ?? "", R, cfgPos[1])) return needs("(git config for a key that runs commands)");
+    // Gates.
+    if (name === "hub" && R.hubAsk.includes(sub)) return needs(`(hub ${sub})`);
+    if (R.git.gate.includes(sub)) return needs(`(${name} ${sub})`);
+    const gateWith = R.git.gateWith[sub];
+    if (gateWith && gateWith.some((f) => restTexts.includes(f))) return needs(`(${name} ${sub})`);
+    // Commands carried by rebase -x, bisect run, submodule foreach, difftool -x, filter-branch.
+    const carried = gitCarrier(sub, g.rest, line, R, ctx, state, depth);
+    if (carried) out.push(carried);
+    // Downloads.
+    if (R.git.downloads.includes(sub)) out.push(needsIn("downloads", `(${name} ${sub})`));
+    const downWith = R.git.downloadsWith[sub];
+    if (downWith && downWith.some((f) => restTexts.includes(f))) out.push(needsIn("downloads", `(${name} ${sub})`));
+    return worst(out);
   }
 
   if (name === "gh" || name === "glab") {
-    if (helpOnly || !texts.length) return ALLOW;
+    if (helpOnly || !texts.length) return worst(out);
     const cfg = R[name];
     const pos = positionals(args, ["-R", "--repo", "-H", "--hostname", "-g", "--group"]);
     const [noun, verb] = pos;
-    if (!noun) return ALLOW;
+    if (!noun) return worst(out);
     if (noun.dynamic || verb?.dynamic) return ask(`the ${name} command in "${short(line)}" is decided at run time`);
-    if (noun.text === "api") return apiWrites(args) ? needs(`(${name} api write)`) : ALLOW;
-    if (cfg.readNouns.includes(noun.text)) return ALLOW;
-    if (verb && cfg.readVerbs.includes(verb.text)) return ALLOW;
+    if (noun.text === "api") return apiWrites(args) ? needs(`(${name} api write)`) : worst(out);
+    if (cfg.readNouns.includes(noun.text)) return worst(out);
+    if (verb && cfg.readVerbs.includes(verb.text)) return worst(out);
+    if (verb && (cfg.downloads ?? []).includes(`${noun.text} ${verb.text}`)) return worst([...out, needsIn("downloads", `(${name} ${noun.text} ${verb.text})`)]);
     return needs(`(${name} ${noun.text}${verb ? ` ${verb.text}` : ""})`);
   }
 
-  if (name === "rsync" && args.some((a) => !isOpt(a) && (/^[^/\s:]+:/.test(a.text) || a.text.startsWith("rsync://")))) {
-    return needs("(rsync to or from a remote host)");
+  if (name === "rsync") {
+    if ((un.assigns ?? []).some((a) => /^RSYNC_RSH=/.test(a))) return needs("(RSYNC_RSH runs a local command)");
+    if (texts.some((t) => t === "-e" || /^--rsh(=|$)/.test(t) || (/^-[A-Za-z]+$/.test(t) && t.includes("e")))) return needs("(rsync -e runs a local command)");
+    if (args.some((a) => !isOpt(a) && (/^[^/\s:]+:/.test(a.text) || a.text.startsWith("rsync://")))) out.push(needsIn("remote", "(rsync to or from a remote host)"));
   }
 
-  if (R.alwaysAsk.includes(name)) {
-    if (helpOnly || (texts.length === 1 && texts[0] === "--version")) return ALLOW;
+  const infoOnly = helpOnly || (texts.length === 1 && texts[0] === "--version");
+  if (R.alwaysAsk.includes(name) || R.gateCommands.includes(name)) {
+    if (infoOnly) return worst(out);
     return needs(`(${name})`);
   }
 
-  const deployVerbs = R.deploy[name];
-  if (deployVerbs) {
+  if (R.remoteCommands.includes(name)) {
+    if (infoOnly) return worst(out);
+    // Remote commands that run a local command are integrity checks (locked).
+    const SSH_VALUE = { ssh: "BbcDEeFIiJLlmOoPpQRSWw", autossh: "BbcDEeFIiJLlmMOoPpQRSWw", "ssh-copy-id": "iopF", scp: "cFiJlLoPSX", sftp: "BbcDFiJloPRSX" }[name];
+    if (SSH_VALUE) {
+      const local = /^\s*(ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|PKCS11Provider|SecurityKeyProvider)\b/i;
+      if (optionValues(args, ["o"], [], SSH_VALUE).some((v) => v.dynamic || local.test(v.text))) return needs(`(${name} option runs a local command or is decided at run time)`);
+      if (hasOption(args, ["F"], [], SSH_VALUE)) return needs(`(${name} -F reads a config that can run local commands)`);
+      if (["ssh", "autossh"].includes(name) && hasOption(args, ["I"], [], SSH_VALUE)) return needs(`(${name} -I loads a local library)`);
+      if (["scp", "sftp"].includes(name) && hasOption(args, ["S"], [], SSH_VALUE)) return needs(`(${name} -S runs a local program)`);
+      if (name === "sftp" && hasOption(args, ["D"], [], SSH_VALUE)) return needs("(sftp -D runs a local program)");
+    }
+    if (name === "mosh" && hasOption(args, [], ["ssh", "client"])) return needs("(mosh --ssh/--client runs a local command)");
+    if (name === "sftp" && (hasOption(args, ["b"], [], SSH_VALUE) || seg.pipeIn || seg.heredocs.length || seg.redirs.some((r) => r.op === "<" || r.op === "<<<"))) {
+      return needs("(sftp batch input can run local commands)");
+    }
+    if (["nc", "ncat", "netcat"].includes(name) && hasOption(args, ["e", "c"], ["exec", "sh-exec", "lua-exec"], "pswiIOTmxXqg")) return needs(`(${name} runs a local command)`);
+    if (name === "socat" && args.some((a) => a.dynamic || /^(exec|system|shell)[:,]/i.test(a.text))) return needs("(socat runs a local command or uses an address decided at run time)");
+    return worst([...out, needsIn("remote", `(${name})`)]);
+  }
+
+  if (R.downloadCommands.includes(name)) {
+    const runner = RUNNERS.includes(name);
+    // `npx tool --help` still downloads and runs tool: help is info only when
+    // the runner has no target.
+    if (infoOnly && !(runner && positionals(args, RUNNER_VALUE_FLAGS).length)) return worst(out);
+    if (!runner) {
+      for (const a of args) {
+        const m = !isOpt(a) && a.text.match(/^file:\/\/(?:localhost)?(\/.*)$/i);
+        if (!m) continue;
+        let path = m[1];
+        try {
+          path = decodeURIComponent(path);
+        } catch {}
+        const hit = isSecretWord({ text: path, glob: false, brace: false }, R, ctx, state.cwd);
+        if (hit) return deny(`"${short(line)}" reads the secret file "${hit}" through a file:// URL`);
+      }
+      if (["curl", "wget"].includes(name) && (un.assigns ?? []).some((a) => /^(CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME|XDG_CONFIG_HOME)=/.test(a))) {
+        return needs(`(${name} with a config location set for this command)`);
+      }
+      // Requests to the local machine: no decision from the HTTP rules (owner decision).
+      if (loopbackOnly(name, args, un, state)) return worst(out);
+      const sends = httpWrites(name, args, seg);
+      if (sends === "gate") return needs(`(${name} sends data or reads options the guard cannot see)`);
+      if (sends === "remote") out.push(needsIn("remote", `(${name} to a non-HTTP service)`));
+    }
+    out.push(needsIn("downloads", `(${name})`));
+    if (runner) out.push(runnerInner(args, line, R, ctx, state, depth));
+    return worst(out);
+  }
+
+  const dGate = R.deploy[name];
+  const dDown = R.deployDownloads[name];
+  const dRemote = R.deployRemote[name];
+  if (dGate || dDown || dRemote) {
     const pos = positionals(args, ["-n", "--namespace", "--context", "-C", "-f", "--file", "--kube-context", "--project", "--region", "--profile", "--output", "-o"]).map((a) => a.text);
-    const hit = matchesVerb(deployVerbs, pos, texts);
-    if (hit && !helpOnly) return needs(`(${name} ${hit})`);
-    return embeddedCommand(name, args, line, R, ctx, state, depth) ?? ALLOW;
+    if (!helpOnly) {
+      const hit = dGate && matchesVerb(dGate, pos, texts);
+      if (hit) return needs(`(${name} ${hit})`);
+      const down = dDown && matchesVerb(dDown, pos, texts);
+      if (down) out.push(needsIn("downloads", `(${name} ${down})`));
+      const rem = dRemote && matchesVerb(dRemote, pos, texts);
+      if (rem) out.push(needsIn("remote", `(${name} ${rem})`));
+    }
+    return done();
   }
 
   // Package scripts named deploy*/release*/publish*.
@@ -1437,9 +1929,21 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
     if (script && R._scripts.some((re) => re.test(script))) return needs(`(${name} script ${script})`);
   }
 
+  // deno run npm:<pkg> / jsr:<pkg> downloads and runs a package (fix loop 2).
+  if (name === "deno") {
+    const k = args.findIndex((a) => !isOpt(a) && /^(npm|jsr):/.test(a.text));
+    if (k !== -1) {
+      out.push(needsIn("downloads", `(deno ${args[k].text})`));
+      const target = { ...args[k], text: runnerTarget(args[k].text.replace(/^(npm|jsr):/, ""), R) };
+      out.push(worst(analyzeSegment({ words: [target, ...args.slice(k + 1)], redirs: [], heredocs: [], pipeIn: false, pipeOut: false }, R, ctx, { ...state }, depth + 1)));
+    }
+  }
+
   const inst = R.installs[name];
   if (inst) {
-    if (helpOnly) return ALLOW;
+    const runVerbs = RUNNER_SUBVERBS[name];
+    const runAt = runVerbs ? args.findIndex((a) => !isOpt(a) && runVerbs.includes(a.text)) : -1;
+    if (helpOnly && runAt === -1) return worst(out);
     const lead = leadCandidates(args, inst.valueFlags);
     let pos = lead.pos.map((a) => a.text);
     let count = lead.count;
@@ -1449,24 +1953,36 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
         count = pos.length ? 1 : 0;
       }
     }
-    const infoOnly = texts.some((t) => ["--version", "-v", "-V", "--help", "-h"].includes(t));
-    if (!pos.length && inst.bare && !infoOnly) return needs(`(${name} install)`);
+    const verbAt = (v, start) => {
+      const [a, b] = v.split(" ");
+      return pos[start] === a && (!b || (b === "*" ? pos.length > start + 1 : pos[start + 1] === b));
+    };
+    const infoFlags = texts.some((t) => ["--version", "-v", "-V", "--help", "-h"].includes(t));
     // An unlisted option may have taken a value, so every leading candidate counts.
     for (let start = 0; start < count; start++) {
+      for (const v of inst.publish ?? []) if (verbAt(v, start)) return needs(`(${name} ${v})`);
+    }
+    if (!pos.length && inst.bare && !infoFlags) out.push(needsIn("downloads", `(${name} install)`));
+    let downloaded = false;
+    for (let start = 0; start < count && !downloaded; start++) {
       for (const v of inst.verbs) {
-        const [a, b] = v.split(" ");
-        if (pos[start] === a && (!b || (b === "*" ? pos.length > start + 1 : pos[start + 1] === b))) return needs(`(${name} ${v.replace(" *", "")})`);
+        if (verbAt(v, start)) {
+          out.push(needsIn("downloads", `(${name} ${v.replace(" *", "")})`));
+          downloaded = true;
+          break;
+        }
       }
     }
     for (const [verb, flags] of Object.entries(inst.askWith ?? {})) {
       if (pos[0] !== verb) continue;
-      if (flags.includes("@") && pos.slice(1).some((t) => /^[^-].*@/.test(t))) return needs(`(${name} ${verb} downloads a module)`);
-      if (texts.some((t) => flags.some((f) => f !== "@" && (t === f || t.startsWith(`${f}=`))))) return needs(`(${name} ${verb} with ${flags[0]})`);
+      if (flags.includes("@") && pos.slice(1).some((t) => /^[^-].*@/.test(t))) out.push(needsIn("downloads", `(${name} ${verb} downloads a module)`));
+      if (texts.some((t) => flags.some((f) => f !== "@" && (t === f || t.startsWith(`${f}=`))))) out.push(needsIn("downloads", `(${name} ${verb} with ${flags[0]})`));
     }
-    if (!INTERPRETERS.has(name)) return embeddedCommand(name, args, line, R, ctx, state, depth) ?? ALLOW;
+    if (runAt !== -1) out.push(runnerInner(args.slice(runAt + 1), line, R, ctx, state, depth));
+    if (!INTERPRETERS.has(name)) return done();
   }
 
-  if (INTERPRETERS.has(name)) return interpreterRule(name, args, texts, line, seg, R, ctx, state);
+  if (INTERPRETERS.has(name)) return worst([...out, interpreterRule(name, args, texts, line, seg, R, ctx, state)]);
   if (AWKS.has(name)) return awkRule(args, line, R, ctx, state);
   if (SEDS.has(name)) return sedRule(args, line, R, ctx, state);
 
@@ -1484,11 +2000,9 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
     const bodies = [...seg.heredocs.map((h) => h.body), ...seg.redirs.filter((r) => r.op === "<<<" && r.target).map((r) => r.target.text)];
     const stdin = STDIN_RUNNERS.has(name) || !files.length || files[0].text === "/dev/stdin" || files[0].text === "-";
     if (stdin && bodies.length && !seg.pipeIn) return worst(bodies.flatMap((b) => analyzeScript(b, R, ctx, { ...state }, depth + 1)));
-    if (!isShell && !STDIN_RUNNERS.has(name) && files.length && !files[0].dynamic) {
-      const p = absPath(files[0].text, ctx, state.cwd) ?? files[0].text;
-      if (R._sourceAllow.some((re) => re.test(p))) return ALLOW;
-    }
-    return ask(`"${short(line)}" runs a shell script the guard cannot inspect`);
+    // A script named on disk is not inspected (DESIGN 8.2): no decision.
+    if (!stdin && !files[0].dynamic && !files[0].glob && !files[0].brace) return ALLOW;
+    return cask(R, "pipedShell", `"${short(line)}" runs a shell script the guard cannot see; it needs the owner's approval`);
   }
 
   if (name === "eval") {
@@ -1499,24 +2013,25 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
   if (name === "xargs" || name === "parallel") {
     const k = skipOptions(args, "nLPIidEsaj", ["--max-args", "--max-procs", "--delimiter", "--arg-file", "--replace", "--jobs"]);
     const inner = args.slice(k);
-    if (!inner.length) return ALLOW;
-    return innerCommand(inner, line, R, ctx, state, depth);
+    if (!inner.length) return worst(out);
+    const head = args.slice(0, k);
+    const iFlag = optionValue(head, "I", ["--replace"], true) ?? (head.some((a) => /^-i/.test(a.text)) ? { text: "{}" } : null);
+    return innerCommand(inner, line, R, ctx, state, depth, iFlag?.text || "{}");
   }
 
   if (name === "find") {
-    const out = [];
     for (let k = 0; k < texts.length; k++) {
       if (["-exec", "-execdir", "-ok", "-okdir"].includes(texts[k])) {
         let e = k + 1;
         while (e < texts.length && texts[e] !== ";" && texts[e] !== "+") e++;
-        out.push(innerCommand(args.slice(k + 1, e), line, R, ctx, state, depth));
+        out.push(innerCommand(args.slice(k + 1, e), line, R, ctx, state, depth, "{}"));
         k = e;
       }
     }
     return worst(out);
   }
 
-  return embeddedCommand(name, args, line, R, ctx, state, depth) ?? ALLOW;
+  return done();
 }
 
 function interpreterRule(name, args, texts, line, seg, R, ctx, state) {
@@ -1527,12 +2042,13 @@ function interpreterRule(name, args, texts, line, seg, R, ctx, state) {
     const after = texts[mIdx] === "-m" ? args.slice(mIdx + 2) : args.slice(mIdx + 1);
     if (/^pip3?$/.test(mod)) {
       const pos = positionals(after, ["-i", "--index-url", "--extra-index-url"]).map((a) => a.text);
-      return [pos[0], pos[1]].some((s) => s && R.installs.pip.verbs.includes(s)) ? needs(`(pip install)`) : ALLOW;
+      return [pos[0], pos[1]].some((s) => s && R.installs.pip.verbs.includes(s)) ? cask(R, "downloads", `"${short(line)}" (pip install) needs the owner's approval`) : ALLOW;
     }
     if (mod === "twine") return needs("(twine)");
     return ALLOW;
   }
-  // Code given inline (-c, -e, -pe, --eval=..., -r, deno eval) or read from stdin.
+  // Inline code (-c, -e, -pe, --eval=..., -r, deno eval) or code from stdin is
+  // not a boundary (#33): only secret files named in it are checked.
   let codeWords = null;
   for (let k = 0; k < args.length; k++) {
     const t = texts[k];
@@ -1553,19 +2069,14 @@ function interpreterRule(name, args, texts, line, seg, R, ctx, state) {
   const scriptArg = args.find((a) => !isOpt(a));
   const fromStdin = codeWords === null && (!scriptArg || scriptArg.text === "-" || scriptArg.text === "/dev/stdin");
   let code = codeWords ? codeWords.map((w) => w.text).join(" ") : "";
-  if (fromStdin) {
-    if (seg.pipeIn) return ask(`"${short(line)}" runs code piped into ${name}; the guard cannot inspect it`);
+  if (fromStdin && !seg.pipeIn) {
     const bodies = [...seg.heredocs.map((h) => h.body), ...seg.redirs.filter((r) => r.op === "<<<" && r.target).map((r) => r.target.text)];
     code += bodies.join("\n");
-    if (!code && seg.redirs.some((r) => r.op === "<" && r.target)) return ask(`"${short(line)}" runs ${name} code from a file redirected into it`);
   }
-  if (!code) return ALLOW;
-  if ((codeWords ?? []).some((w) => w.dynamic) || code.includes("\u0000")) return ask(`"${short(line)}" runs inline code decided at run time`);
   for (const q of code.matchAll(/['"]([^'"\n]{1,300})['"]/g)) {
     const hit = isSecretWord({ text: q[1], glob: false, brace: false }, R, ctx, state.cwd);
     if (hit) return deny(`"${short(line)}" reads the secret file "${hit}" in inline code`);
   }
-  if (INTERP_RISK.test(code)) return ask(`"${short(line)}" runs inline code that may push, call gh/glab or start processes`);
   return ALLOW;
 }
 
@@ -1574,11 +2085,6 @@ function awkRule(args, line, R, ctx, state) {
   if (args.slice(0, k).some((a) => a.text === "-f" || a.text.startsWith("--file"))) return ALLOW;
   const program = args[k];
   if (!program) return ALLOW;
-  if (program.dynamic) return ask(`"${short(line)}" runs awk code decided at run time`);
-  const code = program.text.replace(/>{1,2}\s*"\/dev\/(stderr|stdout)"/g, "").replace(/"(?:\\.|[^"\\])*"/g, '""');
-  if (/system\s*\(|\|\s*getline|\|&|\bprintf?\b[^;}]*\|\s*(""|\w)|\bprintf?\b[^;}]*>\s*(""|\w)/.test(code)) {
-    return ask(`"${short(line)}" runs awk code that can start processes or write files`);
-  }
   for (const q of program.text.matchAll(/"([^"\n]{1,300})"/g)) {
     const hit = isSecretWord({ text: q[1], glob: false, brace: false }, R, ctx, state.cwd);
     if (hit) return deny(`"${short(line)}" reads the secret file "${hit}" in awk code`);
@@ -1589,9 +2095,7 @@ function awkRule(args, line, R, ctx, state) {
 // sed addresses: line numbers, $, /regex/ (with I/M), each optionally a range.
 const SED_ADDR = String.raw`(?:\d+(?:~\d+)?|\$|/(?:\\.|[^/\\\n])*/[IM]*)`;
 const SED_PREFIX = String.raw`(?:^|[;\n{}])\s*(?:${SED_ADDR}(?:\s*,\s*${SED_ADDR})?)?\s*!?\s*`;
-const SED_E = new RegExp(`${SED_PREFIX}e(?:\\s|;|$)`);
 const SED_RW = new RegExp(`${SED_PREFIX}[rRwW]\\s+([^;\\n}]+)`, "g");
-const SED_SE = /s(.)(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gpiImM0-9]*e/;
 const SED_SW = /s(.)(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gpiImM0-9e]*w\s*([^;\n}]+)/g;
 
 function sedRule(args, line, R, ctx, state) {
@@ -1605,11 +2109,7 @@ function sedRule(args, line, R, ctx, state) {
     else if (!t.startsWith("-")) break;
   }
   for (const s of scripts.filter(Boolean)) {
-    if (s.dynamic) return ask(`"${short(line)}" runs a sed script decided at run time`);
     const text = s.text;
-    if (SED_E.test(text) || SED_SE.test(text)) {
-      return ask(`"${short(line)}" uses sed's e command, which runs shell commands`);
-    }
     for (const m of text.matchAll(SED_SW)) {
       const hit = isSecretWord({ text: m[2].trim(), glob: false, brace: false }, R, ctx, state.cwd);
       if (hit) return deny(`"${short(line)}" writes the secret file "${hit}" through sed`);
@@ -1623,18 +2123,26 @@ function sedRule(args, line, R, ctx, state) {
 }
 
 // A command run by xargs / find -exec: its arguments are completed at run time,
-// so a guarded family always asks.
-function innerCommand(words, line, R, ctx, state, depth) {
-  const name = basename(words[0]?.text ?? "");
-  const guarded =
-    ["git", "gh", "glab", "hub", "eval", "source", ".", "claude"].includes(name) ||
-    R.installs[name] ||
-    R.deploy[name] ||
-    R.alwaysAsk.includes(name) ||
-    SHELLS.has(name) ||
-    INTERPRETERS.has(name) ||
-    AWKS.has(name) ||
-    SEDS.has(name);
+// so a guarded family always asks. Interpreters, awk and sed are analysed like
+// any other command (#33); a command name filled in at run time asks.
+function innerCommand(raw, line, R, ctx, state, depth, replace = "{}") {
+  // xargs env git / xargs nohup git: look through wrappers first.
+  const un = unwrap(raw, { ...state }, R);
+  if (un.dynamicSplit || un.split !== undefined || un.gitConfigEnv) return ask(`"${short(line)}" runs a command decided at run time`);
+  const words = un.words;
+  if (!words.length) return ALLOW;
+  const first = words[0]?.text ?? "";
+  if (!first || words[0].dynamic || first === "{}" || (replace && first.includes(replace))) return ask(`"${short(line)}" runs a command decided at run time`);
+  const name = basename(first);
+  // A runner with a fixed target (xargs npx jest) is analysed like any command;
+  // without one, or with the target filled in at run time, it asks.
+  if (RUNNERS.includes(name)) {
+    const target = positionals(words.slice(1), RUNNER_VALUE_FLAGS)[0];
+    if (target && !target.dynamic && target.text !== "{}" && !(replace && target.text.includes(replace))) {
+      return worst(analyzeSegment({ words, redirs: [], heredocs: [], pipeIn: false, pipeOut: false }, R, ctx, { ...state }, depth + 1));
+    }
+  }
+  const guarded = ["git", "gh", "glab", "hub", "eval", "source", ".", "claude"].includes(name) || R._guarded.has(name) || SHELLS.has(name);
   if (guarded) return ask(`"${short(line)}" runs ${name} with arguments decided at run time`);
   const seg = { words, redirs: [], heredocs: [], pipeIn: false, pipeOut: false };
   return worst(analyzeSegment(seg, R, ctx, { ...state }, depth + 1));

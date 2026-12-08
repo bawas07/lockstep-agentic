@@ -1,5 +1,10 @@
 {
   "schemaVersion": 1,
+  "switches": {
+    "downloads": "ask",
+    "remote": "ask",
+    "pipedShell": "ask"
+  },
   "secrets": {
     "names": [
       ".env",
@@ -255,41 +260,27 @@
     "ssh-keygen"
   ],
   "git": {
-    "ask": [
-      "commit",
+    "gate": [
       "push",
-      "merge",
-      "pull",
-      "cherry-pick",
-      "revert",
-      "am",
       "send-email",
-      "send-pack",
-      "commit-tree",
-      "update-ref",
-      "subtree",
-      "filter-branch",
+      "send-pack"
+    ],
+    "gateWith": {
+      "subtree": [
+        "push"
+      ]
+    },
+    "downloads": [
+      "pull",
       "clone",
       "fetch",
       "ls-remote"
     ],
-    "askWith": {
-      "rebase": [
-        "-x",
-        "--exec"
-      ],
-      "bisect": [
-        "run"
-      ],
+    "downloadsWith": {
       "submodule": [
-        "foreach",
         "update",
         "add",
         "sync"
-      ],
-      "difftool": [
-        "-x",
-        "--extcmd"
       ],
       "remote": [
         "update"
@@ -333,7 +324,9 @@
       "remote.*.receivepack",
       "core.gitproxy",
       "init.templatedir",
-      "submodule.*.update"
+      "submodule.*.update",
+      "protocol.allow",
+      "protocol.*.allow"
     ]
   },
   "gh": {
@@ -353,6 +346,11 @@
       "checks",
       "checkout",
       "watch"
+    ],
+    "downloads": [
+      "repo clone",
+      "run download",
+      "release download"
     ]
   },
   "glab": {
@@ -394,13 +392,6 @@
         "remove",
         "rm",
         "un",
-        "publish",
-        "unpublish",
-        "deprecate",
-        "dist-tag",
-        "access",
-        "owner",
-        "version",
         "exec",
         "x",
         "link",
@@ -423,13 +414,21 @@
         "install-ci-test",
         "clean-install",
         "ic",
+        "audit fix"
+      ],
+      "publish": [
+        "publish",
+        "unpublish",
+        "deprecate",
+        "dist-tag",
+        "access",
+        "owner",
         "add-user",
         "adduser",
         "login",
         "logout",
         "star",
-        "unstar",
-        "audit fix"
+        "unstar"
       ],
       "valueFlags": [
         "--prefix",
@@ -451,12 +450,14 @@
         "up",
         "remove",
         "rm",
-        "publish",
         "dlx",
         "link",
         "rebuild",
         "deploy",
         "create"
+      ],
+      "publish": [
+        "publish"
       ],
       "valueFlags": [
         "--filter",
@@ -474,12 +475,18 @@
         "upgrade",
         "up",
         "remove",
-        "publish",
         "dlx",
         "npm",
         "link",
         "create",
         "global"
+      ],
+      "publish": [
+        "publish",
+        "npm publish",
+        "npm tag",
+        "npm login",
+        "npm logout"
       ],
       "valueFlags": [
         "--cwd",
@@ -498,10 +505,12 @@
         "update",
         "remove",
         "rm",
-        "publish",
         "x",
         "link",
         "create"
+      ],
+      "publish": [
+        "publish"
       ],
       "valueFlags": [
         "--cwd",
@@ -523,13 +532,15 @@
         "remove",
         "sync",
         "lock",
-        "publish",
         "pip install",
         "pip sync",
         "pip uninstall",
         "tool install",
         "tool run",
         "tool upgrade"
+      ],
+      "publish": [
+        "publish"
       ],
       "valueFlags": [
         "--directory",
@@ -553,8 +564,10 @@
         "install",
         "update",
         "remove",
-        "publish",
         "lock"
+      ],
+      "publish": [
+        "publish"
       ],
       "valueFlags": [
         "-C",
@@ -567,9 +580,11 @@
       "verbs": [
         "add",
         "install",
-        "publish",
         "update",
         "remove"
+      ],
+      "publish": [
+        "publish"
       ],
       "valueFlags": [
         "-Z",
@@ -594,7 +609,9 @@
     "gem": {
       "verbs": [
         "install",
-        "update",
+        "update"
+      ],
+      "publish": [
         "push"
       ],
       "valueFlags": []
@@ -730,7 +747,9 @@
         "add",
         "uninstall",
         "remove",
-        "compile",
+        "compile"
+      ],
+      "publish": [
         "publish"
       ],
       "valueFlags": [
@@ -740,38 +759,74 @@
     }
   },
   "alwaysAsk": [
-    "curl",
-    "wget",
-    "npx",
-    "pnpx",
-    "bunx",
-    "uvx",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "cmd.exe",
+    "ftp",
+    "lftp"
+  ],
+  "gateCommands": [
     "twine",
-    "ssh",
-    "scp",
-    "sftp",
     "vercel",
     "semantic-release",
     "release-it",
+    "gh-pages",
+    "surge",
+    "np"
+  ],
+  "downloadCommands": [
+    "curl",
+    "wget",
     "http",
     "https",
     "xh",
+    "npx",
+    "pnpx",
+    "bunx",
+    "uvx"
+  ],
+  "remoteCommands": [
+    "ssh",
+    "scp",
+    "sftp",
     "nc",
     "ncat",
     "netcat",
     "socat",
     "telnet",
-    "ftp",
-    "lftp",
     "mail",
     "mailx",
     "sendmail",
-    "pwsh",
-    "powershell",
-    "cmd",
-    "cmd.exe",
-    "rclone"
+    "rclone",
+    "autossh",
+    "mosh",
+    "ssh-copy-id"
   ],
+  "runnerAliases": {
+    "netlify-cli": "netlify",
+    "firebase-tools": "firebase",
+    "@changesets/cli": "changeset",
+    "aws-cdk": "cdk",
+    "@aws-cdk/cli": "cdk",
+    "vercel": "vercel",
+    "@vercel/cli": "vercel",
+    "wrangler": "wrangler",
+    "serverless": "serverless",
+    "@semantic-release/cli": "semantic-release",
+    "@lerna/cli": "lerna",
+    "lerna": "lerna",
+    "gh-pages": "gh-pages",
+    "surge": "surge",
+    "np": "np",
+    "release-it": "release-it",
+    "twine": "twine",
+    "@netlify/cli": "netlify",
+    "@google/clasp": "clasp",
+    "expo-cli": "expo",
+    "eas-cli": "eas",
+    "@vscode/vsce": "vsce"
+  },
   "deploy": {
     "kubectl": [
       "apply",
@@ -806,23 +861,15 @@
       "uninstall",
       "rollback",
       "delete",
-      "push",
-      "pull",
-      "repo add",
-      "repo update",
-      "repo remove"
+      "push"
     ],
     "docker": [
       "push",
-      "--push",
-      "pull",
-      "login"
+      "--push"
     ],
     "podman": [
       "push",
-      "--push",
-      "pull",
-      "login"
+      "--push"
     ],
     "make": [
       "deploy*",
@@ -939,9 +986,6 @@
       "delete",
       "sync"
     ],
-    "openssl": [
-      "s_client"
-    ],
     "aws": [
       "deploy",
       "publish",
@@ -979,12 +1023,77 @@
       "publish*"
     ],
     "docker-compose": [
+      "push"
+    ],
+    "podman-compose": [
+      "push"
+    ],
+    "clasp": [
       "push",
+      "deploy"
+    ],
+    "expo": [
+      "publish"
+    ],
+    "eas": [
+      "submit",
+      "update"
+    ],
+    "vsce": [
+      "publish"
+    ],
+    "ovsx": [
+      "publish"
+    ],
+    "jsr": [
+      "publish"
+    ],
+    "nx": [
+      "release"
+    ],
+    "hatch": [
+      "publish"
+    ],
+    "flit": [
+      "publish"
+    ],
+    "pdm": [
+      "publish"
+    ],
+    "maturin": [
+      "publish",
+      "upload"
+    ]
+  },
+  "deployDownloads": {
+    "docker": [
+      "pull"
+    ],
+    "podman": [
+      "pull"
+    ],
+    "docker-compose": [
       "pull"
     ],
     "podman-compose": [
-      "push",
       "pull"
+    ],
+    "helm": [
+      "pull",
+      "repo add",
+      "repo update",
+      "repo remove"
+    ]
+  },
+  "deployRemote": {
+    "docker": [
+      "login"
+    ],
+    "podman": [
+      "login"
+    ],
+    "openssl": [
+      "s_client"
     ]
   },
   "scripts": [
@@ -1189,7 +1298,8 @@
     "proot",
     "docker-compose",
     "podman-compose",
-    "nerdctl"
+    "nerdctl",
+    "concurrently"
   ],
   "envLoadFlags": [
     "--env-file",

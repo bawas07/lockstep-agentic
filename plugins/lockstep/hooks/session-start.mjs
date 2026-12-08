@@ -61,7 +61,7 @@ export function activationContext(input, env = {}) {
     "Before acting on any request in this session, questions included, load the `lockstep` skill with the Skill tool and follow it.",
     "If .lockstep/STATUS.md exists, load the `lockstep-resume` skill and reconcile the saved state with the repository before acting.",
     "When a decision is made, load the `lockstep-capture` skill before writing it down.",
-    "In short: nothing is built before the owner approves the plan; commits, pushes, merges and tracker writes each need explicit approval; end every reply with one proposed next action.",
+    "In short: nothing is built before the owner approves the plan; pushes, MR/PRs, merges, tracker writes, deploys and publishing each need explicit approval (commits do not); end every reply with one proposed next action.",
   ];
   if (["resume", "compact", "fork", "clear"].includes(input?.source)) {
     lines.push("This session was resumed, compacted, cleared or forked: load the `lockstep-resume` skill now and follow it (reconcile .lockstep/STATUS.md with the repository and report where things stand) before continuing.");

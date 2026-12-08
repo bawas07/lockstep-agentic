@@ -168,3 +168,44 @@ test("shipped command: writing the user config asks, via Write and via a redirec
       assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /guard preferences/);
     }
   }));
+
+// ---- Issue #33: switches, per project root ----
+
+test("shipped command: downloads allow for the launch folder only; gates still ask", () =>
+  withTemp((dir) => {
+    const proj = join(dir, "proj");
+    const other = join(dir, "other");
+    mkdirSync(proj);
+    mkdirSync(other);
+    writeUserConfig(dir, { schemaVersion: 1, guard: { projects: { [proj]: { downloads: "allow" } } } });
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    const npx = input("Bash", { command: "npx jest src/a.spec.ts" });
+    const here = shipped(npx, undefined, { ...env, CLAUDE_PROJECT_DIR: proj });
+    assert.equal(here.status, 0);
+    assert.equal(here.stdout, "");
+    const there = shipped(npx, undefined, { ...env, CLAUDE_PROJECT_DIR: other });
+    assert.equal(JSON.parse(there.stdout).hookSpecificOutput.permissionDecision, "ask");
+    const push = shipped(input("Bash", { command: "npx jest && git push" }), undefined, { ...env, CLAUDE_PROJECT_DIR: proj });
+    assert.equal(JSON.parse(push.stdout).hookSpecificOutput.permissionDecision, "ask");
+  }));
+
+test("shipped command: a committed project config cannot relax the guard", () =>
+  withTemp((dir) => {
+    const proj = join(dir, "proj");
+    mkdirSync(join(proj, ".lockstep"), { recursive: true });
+    writeFileSync(join(proj, ".lockstep", "config.json"), JSON.stringify({ guard: { downloads: "allow", pipedShell: "allow" } }));
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg"), CLAUDE_PROJECT_DIR: proj };
+    for (const command of ["npx jest", "echo ls | sh"]) {
+      const r = shipped(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: proj, hook_event_name: "PreToolUse" }), undefined, env);
+      assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask", command);
+    }
+  }));
+
+test("shipped command: an invalid switch value keeps the strict defaults and warns", () =>
+  withTemp((dir) => {
+    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "yes" } });
+    const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
+    const r = shipped(input("Bash", { command: "npx jest" }), undefined, env);
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+    assert.match(r.stderr, /ignoring .*guard\.downloads/);
+  }));

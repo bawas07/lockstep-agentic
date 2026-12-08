@@ -17,7 +17,7 @@ Set up Lockstep in this project, or change its settings. Request: $ARGUMENTS
    `.lockstep/` is not exempt: it is this skill's product, not build state.
 3. **Show every write** as an exact path and the full content (configs) or the
    exact added/removed lines (`.gitignore`, `AGENTS.md`, `CLAUDE.md`, hook).
-4. **Tracker writes, commits, pushes and releases still need their own
+4. **Tracker writes, pushes and releases still need their own
    approval.** This skill only writes local setup files.
 5. End with exactly one line: `Proposed next action: <one action, as a yes/no question>?`
 
@@ -43,8 +43,8 @@ Use Read, Glob, Grep and read-only `git` commands. Do not write anything yet.
   `node "${CLAUDE_PLUGIN_ROOT}/guard/config.mjs" user-path` (usually
   `~/.config/lockstep/config.json`; `$XDG_CONFIG_HOME` wins). Read it if it
   exists. Read `"${CLAUDE_PLUGIN_ROOT}/guard/rules.json"` for the current
-  `secrets.homeExempt`, `secrets.homeExemptExample` and
-  `optionalInstalls.enabled`.
+  `secrets.homeExempt`, `secrets.homeExemptExample` and the default
+  `switches`.
 - **Pre-push hook:** `git rev-parse --git-path hooks/pre-push`, then
   `node "${CLAUDE_PLUGIN_ROOT}/init/managed.mjs" pre-push-kind <path>`
   (`absent`, `lockstep`, or `foreign`).
@@ -88,8 +88,16 @@ Also ask the guard preferences from issue #3:
 - **`secrets.homeExempt`:** home paths that are not secret for this user (the
   example list is `secrets.homeExemptExample` in `rules.json`). Default: empty,
   so everything under `~/.ssh` is denied.
-- **`optionalInstalls.enabled`:** whether `go mod download`, `terraform init`,
-  `git lfs pull` and similar ask first. Default: `true`.
+- **Guard switches (#33):** gates (push, MR/PR, merge, tracker writes,
+  deploy, publish), integrity checks and secrets always stay on. Three
+  categories can be switched off, each `ask` (default) or `allow`:
+  `downloads` (npx, installs, curl/wget, git fetch/pull/clone), `remote` (ssh,
+  scp, nc, mail) and `pipedShell` (`… | sh`, `bash <(…)`). Ask for the global
+  value and for this project; a project value goes under
+  `guard.projects["<absolute launch folder>"]` and applies only when Claude
+  Code starts in exactly that folder (no parent or subfolder matching).
+  Keep an existing `optionalInstalls.enabled` as it is (`false` lets those
+  commands pass); do not ask about it.
 - **Pre-push hook:** install the optional Lockstep pre-push hook (a real
   terminal must type `yes` before a push)? Offer it only when its status is
   `absent` or `lockstep`; never overwrite a `foreign` hook.
