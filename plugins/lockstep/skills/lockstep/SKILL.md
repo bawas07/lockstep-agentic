@@ -118,9 +118,12 @@ other five are writes: propose the exact command and content first.
 
 ### Plan (fallback)
 
-State, in this order: **Outcome**, **Work** (files or areas, in order),
-**Scope**, **Non-goals**, **Acceptance checks** (behaviour → command or
-procedure → expected result), **Verification**, **Risks**, **Rollback**, and
+State, in this order: **Context** first (plain prose; the first sentence names
+the kind of work and why it exists), **Bug before/after** (real repro output or
+`not run (<reason>)`; `none` for a feature), **Approach** grouped by area with a
+proving check per step, **Critical files**, **Scope** with **In** and **Not in
+scope**, **Acceptance checks** (behaviour → command or procedure → expected
+result), **Verification**, **Risks and rollback**, **Decisions for you**, and
 the **Stopping point**. T1: a few lines each. T2/T3: every section in full, and
 real design forks as a short list with your recommendation. Draft the plan in
 chat; writing it into the issue (or creating the issue) is a tracker write, so
@@ -137,6 +140,11 @@ Then stop. The proposed next action is approving the plan.
 
 - After plan approval, keep working without checking in until a gate, done or
   blocked; collect questions for the next gate.
+- Before the first edit after plan approval or after a review, present the
+  complete current plan (for a plan, the Markdown with `## Context` and
+  `## Approach`; after review, the full fix plan in the same shape); for a bug,
+  show **Before** (repro command and real output) and **Expected after**
+  (command and expected output). A "what changed" summary is not a plan.
 - Edit files with the Edit/Write tools, not scripts; run the configured check
   commands or package scripts (`npm test -- <file>`), not `npx`; one purpose per
   Bash call.

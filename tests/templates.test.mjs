@@ -35,16 +35,15 @@ export const SPEC = {
   },
   "plan.md": {
     headings: [
-      "Outcome",
-      "Risk tier",
-      "Work",
+      "Context",
+      "Bug before/after",
+      "Approach",
+      "Critical files",
       "Scope",
-      "Non-goals",
       "Acceptance checks",
       "Verification",
-      "Risks",
-      "Rollback",
-      "Design choices for the owner",
+      "Risks and rollback",
+      "Decisions for you",
       "Stopping point",
     ],
   },
@@ -180,6 +179,11 @@ for (const [file, spec] of Object.entries(SPEC)) {
     assert.deepEqual(problems, [], `templates/${file}: ${problems.join("; ")}`);
   });
 }
+
+test("plan template starts with Context", () => {
+  const headings = [...readFileSync(join(TEMPLATES, "plan.md"), "utf8").matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  assert.equal(headings[0], "Context");
+});
 
 test("checkTemplate matches whole headings only", () => {
   assert.deepEqual(checkTemplate("## Risk tier\n", { headings: ["Risk"] }), ['missing heading "Risk"']);

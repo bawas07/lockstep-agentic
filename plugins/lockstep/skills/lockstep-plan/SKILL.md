@@ -36,11 +36,18 @@ Write `.lockstep/plans/<issue>-<slug>.md` (for a local issue, the issue file
 stem, e.g. `0008-plan-critic.md`). Use
 `"${CLAUDE_PLUGIN_ROOT}/templates/plan.md"` and fill every section:
 
-- Outcome; Risk tier; Work (files or areas, in order); Scope; Non-goals.
-- Acceptance checks as a table: behaviour → command or reproducible procedure →
-  expected result.
-- Verification; Risks; Rollback; Design choices for the owner (a short list
-  with a recommendation, or `none`); Stopping point.
+- Context first, in plain prose: name the kind of work in the first sentence
+  ("Issue #N is a bug/feature/refactor/chore/docs"), say why it exists, where it
+  came from, what exists today, and the risk tier. It is not a labelled field.
+- For a bug fix, **Bug before/after**: **Before** is the reproduction command
+  with its **real output** (or `not run (<reason>)`); **Expected after** is the
+  command and the expected output. For a feature, write `none`.
+- Approach grouped by area; every step names the file or area, the change and
+  the check that proves it.
+- Critical files; Scope with **In** and **Not in scope**; Acceptance checks as a
+  table (behaviour → command or reproducible procedure → expected result);
+  Verification; Risks and rollback; Decisions for you (a short list with a
+  recommendation, or `none`); Stopping point.
 - T1 may be short. T2/T3 carry every section in full.
 - The Stopping point is a sentence. Never put a `Proposed next action:` line
   inside the plan file; that line belongs only in the final chat message.
@@ -63,10 +70,15 @@ skip to approval.
 ## 4. Revise
 
 Verify each finding against the real file or section before acting. Apply the
-must-fix findings to the plan; apply or list the should-fix ones. Take real
-design forks to the owner as a short recommendation list. In chat, show the
-plan path and a concise summary; do not paste the plan body (the file is the
-artifact). Then stop.
+must-fix findings to the plan; apply or list the should-fix ones. The final
+message is the **complete current plan**, not a summary and not a list of
+changes: every step in `## Approach`, each with the file or area, the change and
+the proving check; Context, Bug before/after, Critical files, Scope, Acceptance
+checks, Verification, Risks and rollback, Decisions for you, and Stopping point
+all appear. The critique appears as one status line, for example
+`Critique: fresh reviewer; 2 must-fix and 3 should-fix applied.` Never list
+"What changed" instead of the plan. If Claude Code is in plan mode, show the
+plan file on its approval card; otherwise show the same Markdown. Then stop.
 
 The final message contains exactly one `Proposed next action:` line (approving
 the plan). Do not repeat a line with that label from the plan or the critique. For T2/T3, posting the plan to

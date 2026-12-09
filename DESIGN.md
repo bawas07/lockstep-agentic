@@ -147,15 +147,28 @@ flowchart TD
 
 ### 4.2 Plan
 
-The plan always states: outcome, work, scope, non-goals, acceptance checks
-(each mapped to a command or reproducible procedure with expected result),
-verification, risks, rollback, and the stopping point. Its depth follows the
-tier. For every tier, T1 included, a fresh critic subagent reviews the plan
-(artifacts only) before it goes to the owner; the critique is shorter for T1. Real design forks go to the owner as a short list
-with a recommendation.
+The plan always opens with **Context** in plain prose: the first sentence names
+the kind of work (bug, feature, refactor, chore, docs) and says why it exists,
+where it came from, what exists today, and the risk tier. Then: **Bug
+before/after** (the repro command with its real output, or `not run`; `none` for
+a feature), **Approach** grouped by area with the file or area, change and
+proving check for every step, **Critical files**, **Scope** with **In** and
+**Not in scope**, **Acceptance checks** (behaviour → command → expected result),
+**Verification**, **Risks and rollback**, **Decisions for you**, and the
+**Stopping point**. Its depth follows the tier. For every tier, T1 included, a
+fresh critic subagent reviews the plan (artifacts only) before it goes to the
+owner; the critique is shorter for T1. Real design forks go to the owner as a
+short list with a recommendation. The final message is the complete current
+plan, with the critique as one status line; a "what changed" list never replaces
+it.
 
 The draft lives at `.lockstep/plans/<issue>-<slug>.md` until approval, so the
 critic receives a path, not the conversation.
+
+Before approval, the owner sees the complete plan, including every step in
+`## Approach`, the bug behaviour before and after, scope, acceptance checks and
+decisions. The final message is the plan itself, not a summary; a "what changed"
+list is not a plan.
 
 **✋ The owner approves the plan.** A later change to scope, approach,
 dependencies or API contract goes back to the owner.
@@ -190,6 +203,14 @@ Convergence rules:
 - Output: findings with `file:line`, a concrete scenario, a suggested fix and a
   bucket: **must-fix** or **should-fix**. Each finding is verified against the
   real file before the builder acts on it.
+- Before the first fix, the builder presents a **full Markdown fix plan** in the
+  same shape as the approved plan: Context (what was reviewed, the round, the
+  finding counts, the plan), Approach for every must-fix/should-fix plus tests,
+  docs and verification (file or area, change, proving check), Bug before/after
+  with the real output or `not run`, Critical files, Scope with In/Not in scope
+  (accepted or deferred follow-up), Acceptance checks, Verification, Risks and
+  rollback, Decisions for you, and Stopping point. A "what changed after the
+  review" summary never replaces it.
 - Must-fix findings go back to Build and count toward the fix-loop cap. A
   should-fix finding is fixed or explicitly accepted by the owner.
 

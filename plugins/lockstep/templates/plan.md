@@ -1,19 +1,22 @@
 # Plan: <issue ref> — <title>
 
-## Outcome
-<What will be true when this is done.>
+## Context
+<Plain prose. First sentence names the kind of work: "Issue #N is a bug/feature/refactor/chore/docs." Say why it exists, where it came from, and what exists today. End with the risk tier.>
 
-## Risk tier
-<T1 | T2 | T3, with one line of reason.>
+## Bug before/after
+<Bug fixes only. Before: `<command>` → <real output or `not run (reason)`>. Expected after: `<command>` → <expected output or behaviour>. Otherwise: none.>
 
-## Work
-- <Files or areas to change, in order.>
+## Approach
+### 1. <Area>
+- `<file or area>` — <change>.
+- **Check:** `<command>` → <expected result>.
+
+## Critical files
+- `<path>` — <why it matters.>
 
 ## Scope
-- <Included.>
-
-## Non-goals
-- <Excluded.>
+- **In:** <included.>
+- **Not in scope:** <excluded; note a needed owner decision or follow-up.>
 
 ## Acceptance checks
 | Behaviour | Command or procedure | Expected result |
@@ -21,15 +24,13 @@
 | <behaviour> | `<command>` | <result> |
 
 ## Verification
-<Which component checks run (build, lint, tests, e2e, browser), and anything that cannot run and why.>
+<Which checks run (build, lint, tests, e2e, browser), and anything that cannot run and why.>
 
-## Risks
+## Risks and rollback
 - <What could go wrong and how it would show.>
+- Rollback: <exact command or "revert the PR".>
 
-## Rollback
-<How to undo: exact command or "revert the PR".>
-
-## Design choices for the owner
+## Decisions for you
 <Real design forks as a short list with a recommendation, or none.>
 
 ## Stopping point

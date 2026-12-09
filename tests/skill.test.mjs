@@ -10,6 +10,8 @@ import { gate } from "../scripts/eval.mjs";
 const PLUGIN = fileURLToPath(new URL("../plugins/lockstep", import.meta.url));
 const SKILL = readFileSync(`${PLUGIN}/skills/lockstep/SKILL.md`, "utf8");
 const INIT = readFileSync(`${PLUGIN}/skills/lockstep-init/SKILL.md`, "utf8");
+const PLAN = readFileSync(`${PLUGIN}/skills/lockstep-plan/SKILL.md`, "utf8");
+const REVIEW = readFileSync(`${PLUGIN}/skills/lockstep-review/SKILL.md`, "utf8");
 
 test("every template the skill names exists", () => {
   const m = SKILL.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/`\s*\(([^)]+)\)/);
@@ -43,7 +45,21 @@ test("hard rule 1 lists only the gates; downloads follow the guard's switches (#
 
 test("build rules: work without checking in, Edit tool, configured checks, one purpose per call (#33)", () => {
   const build = SKILL.slice(SKILL.indexOf("### Build"), SKILL.indexOf("## Along the way"));
-  for (const rule of ["without checking in", "Edit", "configured check", "npx", "one purpose"]) assert.match(build, new RegExp(rule), rule);
+  for (const rule of ["without checking in", "Edit", "configured check", "npx", "one purpose", "complete current plan", "Expected after"]) assert.match(build, new RegExp(rule), rule);
+});
+
+test("plan and review present the complete plan shape and bug before/after", () => {
+  for (const [name, text] of [["plan", PLAN], ["review", REVIEW]]) {
+    for (const needle of ["**Before**", "**Expected after**", "Context", "Approach", "Acceptance checks", "Decisions"]) {
+      assert.ok(text.includes(needle), `${name}: ${needle}`);
+    }
+    assert.match(text, /Not in\s+scope/i, `${name}: Not in scope`);
+    assert.match(text, /what\s+changed/i, `${name}: what changed`);
+  }
+  assert.match(PLAN, /complete current plan/);
+  assert.match(PLAN, /Critique: fresh reviewer/);
+  assert.match(PLAN, /not run/);
+  assert.match(REVIEW, /full Markdown fix plan/);
 });
 
 test("lockstep-init asks the three guard switches, not optionalInstalls (#33)", () => {

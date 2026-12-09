@@ -15,10 +15,12 @@ do not ask for the conversation.
 
 ## Check
 
-- Every required section, in order: Outcome, Risk tier, Work, Scope, Non-goals,
-  Acceptance checks, Verification, Risks, Rollback, Design choices for the
-  owner, Stopping point.
-- Scope and non-goals match the issue; no missing work, no silent scope creep.
+- Every required section, in order: Context, Bug before/after, Approach,
+  Critical files, Scope with In / Not in scope, Acceptance checks, Verification,
+  Risks and rollback, Decisions for you, Stopping point.
+- Context names the kind of work and why it exists; Approach names every step
+  with its file or area, change and check; Scope matches the issue with no
+  missing work and no silent scope creep.
 - Every acceptance check names the behaviour, a command or reproducible
   procedure, and the expected result; Verification covers the component's real
   checks and says what cannot run.

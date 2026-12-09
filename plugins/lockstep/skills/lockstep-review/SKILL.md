@@ -76,6 +76,26 @@ the skill writes the report.
 
 ## 5. Act
 
+Before the first edit, present a **full Markdown fix plan** in the same shape
+as the approved plan. It opens with a Context paragraph: what was reviewed, the
+review round, the must-fix and should-fix counts, and the plan it follows.
+Then:
+
+- **Approach:** every must-fix and should-fix, plus any tests, docs or
+  verification steps; each names the file or area, the change and the proving
+  check.
+- **Bug before/after:** **Before** is the reproduction command with its real
+  output, or `not run (<reason>)`; **Expected after** is the command and the
+  expected output.
+- **Critical files**, **Acceptance checks**, **Scope** with **In** and **Not in
+  scope** (fixed this round, accepted, or deferred to a follow-up, which needs
+  the owner's yes), **Verification**, **Risks and rollback**, **Decisions for
+  you**, and **Stopping point**.
+
+A "what changed after the review" summary never replaces it. If a step changes
+scope, approach or the API, stop with a recommendation; otherwise proceed
+inside the approved plan.
+
 - **Must-fix** returns to build and counts as one fix-loop iteration. After the
   fix, start a fresh review with `<n> + 1`. Cap at `limits.max_fix_loops` from
   the config; at the cap, stop and report the findings, what was tried and a
