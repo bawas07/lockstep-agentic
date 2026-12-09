@@ -802,8 +802,20 @@ export function analyzeScript(src, R, ctx, state, depth = 0) {
   } catch (err) {
     return [ask(`command could not be parsed (${err.message})`)];
   }
+  state ??= {};
+  state.vars ??= Object.create(null);
+  const control = lexed.tokens.some(
+    (t) => (t.t === "word" && !t.quoted && CONTROL_WORDS.has(t.text)) || (t.t === "op" && (t.v === "(" || t.v === ")")),
+  );
+  if (control) state.noVarResolve = true;
   const results = [];
-  for (const sub of lexed.subs) results.push(...analyzeScript(sub, R, ctx, { ...state }, depth + 1));
+  let cursor = 0;
+  for (const sub of lexed.subs) {
+    const at = src.indexOf(sub, cursor);
+    if (at >= 0) cursor = at + sub.length;
+    const subState = at >= 0 ? { ...state, vars: varsBefore(src, at, state) } : { ...state };
+    results.push(...analyzeScript(sub, R, ctx, subState, depth + 1));
+  }
   for (const seg of segments(lexed.tokens)) results.push(...analyzeSegment(seg, R, ctx, state, depth));
   return results;
 }
@@ -811,6 +823,56 @@ export function analyzeScript(src, R, ctx, state, depth = 0) {
 const isOpt = (w) => w.text.startsWith("-") && w.text !== "-";
 const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
 const LOOPBACK_ENV = /^(?:[A-Za-z_]*proxy|ALL_PROXY|CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME)=/i;
+const CONTROL_WORDS = new Set(["if", "then", "else", "elif", "fi", "for", "select", "while", "until", "do", "done", "case", "esac", "function", "{", "}"]);
+const VAR_ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
+// A variable can resolve a URL only when its value is static and free of shell
+// syntax that could change the command when the variable expands.
+const UNSAFE_VAR_VALUE = /[$`\u0000\s;|&<>(){}[\]\\]/;
+
+function varAssignment(text) {
+  const m = text.match(VAR_ASSIGN);
+  return m ? { name: m[1], value: m[2] } : null;
+}
+
+function rememberAssignments(list, state) {
+  if (!state || state.noVarResolve) return;
+  state.vars ??= Object.create(null);
+  for (const text of list) {
+    const a = varAssignment(text);
+    if (!a) continue;
+    if (a.value && !UNSAFE_VAR_VALUE.test(a.value)) state.vars[a.name] = a.value;
+    else delete state.vars[a.name];
+  }
+}
+
+function resolveVars(text, vars) {
+  if (!vars) return text;
+  return text.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (whole, braced, bare) => {
+    const name = braced || bare;
+    return Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : whole;
+  });
+}
+
+const hasDynamic = (s) => /[$`\u0000]/.test(s);
+const PREFIX_ASSIGN = /(?:^|[;\n]|\b(?:export|declare|typeset|local|readonly)\s+)\s*([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"$`\\]*)"|'([^'$`\\]*)'|([^\s;|&<>()$`\\]+))\s*(?=;|\n|$)/g;
+
+// Variables assigned before a command substitution, in source order, so a
+// static `B=http://localhost` reaches `$(curl ... $B/...)` without leaking a
+// later assignment backwards.
+function varsBefore(src, at, state) {
+  const out = Object.create(null);
+  if (state?.vars) Object.assign(out, state.vars);
+  if (state?.noVarResolve) return out;
+  PREFIX_ASSIGN.lastIndex = 0;
+  let m;
+  while ((m = PREFIX_ASSIGN.exec(src.slice(0, at)))) {
+    const name = m[1];
+    const value = m[2] ?? m[3] ?? m[4];
+    if (value && !UNSAFE_VAR_VALUE.test(value)) out[name] = value;
+    else delete out[name];
+  }
+  return out;
+}
 
 // Skips options, consuming a value for short flags in `shortValue` (also inside
 // clusters such as -iu) and long flags in `longValue`. Returns the index of the
@@ -917,7 +979,10 @@ function unwrap(words, state, R) {
       if (/^CLAUDE_/.test(w[0].text)) claudeEnv = true;
       w = w.slice(1);
     }
-    if (!w.length) return { words: w, gitConfigEnv, claudeEnv, assigns };
+    if (!w.length) {
+      rememberAssignments(assigns, state);
+      return { words: w, gitConfigEnv, claudeEnv, assigns };
+    }
     const name = basename(w[0].text);
     const rest = w.slice(1);
     // chroot DIR cmd, taskset MASK cmd: drop the first positional too.
@@ -962,6 +1027,7 @@ function unwrap(words, state, R) {
     if (["export", "declare", "typeset", "local", "readonly"].includes(name)) {
       if (rest.some((x) => LOOPBACK_ENV.test(x.text))) state.loopbackEnvUnsafe = true;
       if (rest.some((x) => gitEnvRisk(x.text, R))) state.gitConfigEnv = true;
+      rememberAssignments(rest.map((x) => x.text), state);
       return { words: [], gitConfigEnv, claudeEnv, assigns };
     }
     if (name === "set") {
@@ -1636,8 +1702,6 @@ function isLoopbackDynamicUrl(text, httpie) {
 function loopbackOnly(name, args, un, state) {
   if (state?.loopbackEnvUnsafe) return false;
   if ((un.assigns ?? []).some((a) => /^[A-Za-z_]*proxy=/i.test(a) || /^(CURL_HOME|WGETRC|SYSTEM_WGETRC|HOME|XDG_CONFIG_HOME)=/.test(a))) return false;
-  // Words the shell splits at run time can be any option or URL.
-  if (args.some((a) => (a.dynamic && !a.quoted) || /^\$(@|\*|\{@\}|\{\*\})$/.test(a.text))) return false;
   if (name === "curl") {
     if (hasOption(args, ["x", "K"], ["proxy", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "resolve", "connect-to", "unix-socket", "abstract-unix-socket", "config", "doh-url", "dns-servers"], CURL_URL_VALUE_SHORT)) return false;
     if (args.some((a) => !a.quoted && CURL_UNSAFE.test(a.text))) return false;
@@ -1647,12 +1711,29 @@ function loopbackOnly(name, args, un, state) {
     if (hasOption(args, ["e", "i"], ["execute", "config", "input-file"], WGET_URL_VALUE_SHORT)) return false;
     if (hasOption(args, ["r", "H", "p", "m"], ["recursive", "span-hosts", "page-requisites", "mirror"], WGET_URL_VALUE_SHORT)) return false;
   }
-  if (!["curl", "wget"].includes(name) && args.some((a) => HTTPIE_UNSAFE.test(a.text))) return false;
+  const httpie = !["curl", "wget"].includes(name);
+  if (httpie && args.some((a) => HTTPIE_UNSAFE.test(a.text))) return false;
   const urls = httpUrlOperands(name, args);
   if (!urls || !urls.length) return false;
+  const resolved = new Map();
+  for (const u of urls) {
+    resolved.set(u, u.dynamic && !state?.noVarResolve ? resolveVars(u.text, state?.vars) : u.text);
+  }
+  // An unquoted dynamic word can split into any option or URL; only a URL that
+  // became fully static through a known assignment is safe.
+  if (args.some((a) => {
+    if (!a.dynamic) return false;
+    if (a.quoted) return /^\$(@|\*|\{@\}|\{\*\})$/.test(a.text);
+    const r = resolved.get(a);
+    return r === undefined || hasDynamic(r);
+  })) return false;
   // "[::1]" reads as a shell glob; it is the only glob form accepted.
   const plainGlob = (u) => !u.glob || !/[*?[\]]/.test(u.text.replace("[::1]", ""));
-  return urls.every((u) => plainGlob(u) && !u.brace && (u.dynamic ? isLoopbackDynamicUrl(u.text, !["curl", "wget"].includes(name)) : isLoopbackUrl(u.text, !["curl", "wget"].includes(name))));
+  return urls.every((u) => {
+    const text = resolved.get(u);
+    if (hasDynamic(text)) return plainGlob(u) && !u.brace && isLoopbackDynamicUrl(text, httpie);
+    return plainGlob({ ...u, text }) && !u.brace && isLoopbackUrl(text, httpie);
+  });
 }
 
 // "gate" when an HTTP client sends data or reads options it cannot see (a

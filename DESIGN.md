@@ -643,7 +643,10 @@ in the same command, a URL whose authority is decided at run time, with a glob,
 a brace, a backslash or a trailing dot (`localhost.`), unquoted `$OPTS` or
 `"$@"`, and a dynamic port (`localhost:$PORT`; the dynamic part could inject
 `@host`). A dynamic path, query or fragment is exempt only when the static
-prefix already ends the authority with `/`, `?` or `#`.
+prefix already ends the authority with `/`, `?` or `#`. A static assignment of
+a literal URL earlier in the command may resolve a variable in a URL operand,
+including inside a command substitution; control flow disables that resolution,
+and an unresolved unquoted variable never gets the exemption. Also not exempt:
 `-x`/`--proxy*`/`--preproxy`/`--socks*`, `--resolve`, `--connect-to`,
 `--unix-socket`, `-K`/`--config`, `--doh-url`/`--dns-servers`,
 `--expand-*`/`--variable`/`--proto-redir`, wget `-e`/`--execute`/`--config`/`-i`,
