@@ -1,6 +1,6 @@
 {
   "name": "lockstep-agentic",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "description": "Lockstep Agentic: a human-approved, issue-driven workflow for coding agents.",
   "license": "MIT",

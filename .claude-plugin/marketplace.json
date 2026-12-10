@@ -10,7 +10,7 @@
       "name": "lockstep",
       "source": "./plugins/lockstep",
       "description": "Human and agent move in lockstep: plan, build, independent review, verify and deploy one issue at a time, with explicit approval at every gate.",
-      "version": "0.1.4",
+      "version": "0.2.0",
       "author": {
         "name": "bawas07"
       },

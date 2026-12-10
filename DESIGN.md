@@ -1,6 +1,6 @@
 # Lockstep Agentic design
 
-Status: pre-1.0. The Claude Code plugin is shipped (0.1.4); oh-my-pi support is next.
+Status: pre-1.0. The Claude Code plugin is shipped (0.2.0); oh-my-pi support is next.
 
 **Lockstep Agentic** is a workflow for building software with coding
 agents. The human directs and approves; the agent plans, builds, reviews,
@@ -457,12 +457,14 @@ The user config holds only the guard preferences:
 }
 ```
 
-Each switch is `ask` (default) or `allow`. A `projects` entry is keyed by an
+Each switch is `ask` or `allow`. Defaults (0.2.0, #40): `downloads` `allow`,
+`remote` and `pipedShell` `ask`. A `projects` entry is keyed by an
 absolute folder and applies only when Claude Code starts in exactly that folder
 (`CLAUDE_PROJECT_DIR`, symlinks resolved; no parent or subfolder matching, and
 the agent's own `cd` never changes it). Resolution: project entry, then the
-global value, then `ask`. An invalid file is ignored with a warning, so every
-switch stays `ask`. `optionalInstalls.enabled: false` keeps letting those
+global value, then the shipped default. An invalid file is ignored with a
+warning, so every switch takes its shipped default (a user's `downloads: ask`
+is lost until the file is fixed: known risk). `optionalInstalls.enabled: false` keeps letting those
 commands pass; otherwise they follow `downloads`.
 
 ### 6.4 Components
@@ -604,9 +606,10 @@ a tracker, deploy (any environment), rollback, publish, and any message to an
 external service.
 
 Not gates (owner decision, #33): commits (approval happens at push), and the
-work of implementation itself. Downloads and installs, commands on remote
-machines, and code piped into a shell ask by default through the guard's
-switches (8.2); the owner can switch each off per user or per project. The
+work of implementation itself. Commands on remote machines and code piped into
+a shell ask by default through the guard's switches (8.2); downloads and
+installs pass by default since 0.2.0 (#40). The owner can change each switch
+per user or per project. The
 agent does not ask again in chat for anything the guard lets through.
 
 The agent always ends its turn with **one proposed next action**, so the
@@ -700,8 +703,11 @@ word is checked as a URL (only ever making the exemption fail); a proxy set in
 Owner decisions (issue #33, 2026-12-08), replacing the #3 decisions "every
 install asks", "local `git merge` asks" and "network downloads ask": the guard
 asks only at gates; implementation runs without Lockstep prompts. Commit does
-not ask (approval at push). Downloads, remote machines and piped shell code ask
-by default and are switchable (vflow model); gates, integrity and secrets are
+not ask (approval at push). Remote machines and piped shell code ask by default
+and are switchable (vflow model); downloads were switchable and asked by default
+until 0.2.0, when the owner (#40, 2026-12-10) made `downloads` default to
+`allow` because it interrupted ordinary work (`npx eslint`, `npm install`,
+`git fetch`); gates, integrity and secrets are
 locked. Inline interpreter code, awk/sed command execution, shell scripts named
 on disk and local history edits (`commit`, `merge`, `rebase`, `cherry-pick`,
 `filter-branch` ...) no longer ask. PowerShell keeps asking (parsing it with
@@ -779,6 +785,15 @@ Implementations share one rules file:
   inside it; with `remote: allow`, a command run on another machine passes,
   even `ssh localhost 'git push'`. The runner alias map is best-effort: an
   unknown package whose binary is a publisher is not recognised.
+- With `downloads: allow` (the default since 0.2.0), installs run unprompted by
+  the guard: lifecycle scripts, `--registry`/`--index-url`, `claude update`,
+  `terraform init`, `pipx run`/`uv run --with`, the `optionalInstalls` commands.
+  `curl --netrc` and `curl -u` (credentials sent to a host) also pass. A download
+  that saves a file into a protected path (`curl -o .git/hooks/pre-push`,
+  `wget -P ~/.claude`, a `git clone` into a config folder) passes too: the guard
+  does not parse download output targets, vflow does not either, and a script
+  can do the same without any guard decision. The Write tool, redirects and
+  `cp` into those paths still ask.
 - The guard sees command text, not files a tool reads on its own: writing
   `~/.curlrc`, `~/.wgetrc`, `~/.ssh/config` or `~/.netrc` with the file tools,
   then running a plain `curl`/`wget`/`ssh`, is an accepted risk.

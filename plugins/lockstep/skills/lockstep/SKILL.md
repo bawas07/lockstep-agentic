@@ -19,8 +19,9 @@ proposed-next-action line to ask what to work on.
    each time, for that one action: push, open or update an MR/PR, merge,
    create/update/close an issue or tracker comment, deploy, rollback, publish,
    any message to an external service. A yes covers exactly one action.
-   Downloads, remote machines and piped scripts follow the guard's switches:
-   when the guard asks, the owner answers there; do not ask again in chat.
+   Remote machines and piped scripts ask by default, and downloads pass unless
+   the owner switched them to ask: when the guard asks, the owner answers
+   there; do not ask again in chat.
 2. **Nothing is built before the plan is approved.** Do not edit, create or
    delete project files until the owner approves the plan. Lockstep's own
    state files in `.lockstep/` (rule 6) are the only exception.

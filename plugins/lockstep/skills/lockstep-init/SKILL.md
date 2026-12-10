@@ -90,10 +90,12 @@ Also ask the guard preferences from issue #3:
   so everything under `~/.ssh` is denied.
 - **Guard switches (#33):** gates (push, MR/PR, merge, tracker writes,
   deploy, publish), integrity checks and secrets always stay on. Three
-  categories can be switched off, each `ask` (default) or `allow`:
-  `downloads` (npx, installs, curl/wget, git fetch/pull/clone), `remote` (ssh,
-  scp, nc, mail) and `pipedShell` (`… | sh`, `bash <(…)`). Ask for the global
-  value and for this project; a project value goes under
+  categories are switches: `downloads` (npx, installs, curl/wget, git
+  fetch/pull/clone) defaults to `allow` (#40); `remote` (ssh, scp, nc, mail)
+  and `pipedShell` (`… | sh`, `bash <(…)`) default to `ask`. For `downloads`,
+  offer to turn asking on. Ask for the global
+  value and for this project, and write the answered values explicitly
+  (including `downloads`), so a later default change cannot surprise the owner; a project value goes under
   `guard.projects["<absolute launch folder>"]` and applies only when Claude
   Code starts in exactly that folder (no parent or subfolder matching).
   Keep an existing `optionalInstalls.enabled` as it is (`false` lets those
