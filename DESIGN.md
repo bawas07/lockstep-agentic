@@ -1,6 +1,6 @@
 # Lockstep Agentic design
 
-Status: draft, for owner review. No skills or code exist yet.
+Status: pre-1.0. The Claude Code plugin is shipped (0.1.4); oh-my-pi support is next.
 
 **Lockstep Agentic** is a workflow for building software with coding
 agents. The human directs and approves; the agent plans, builds, reviews,
@@ -61,7 +61,7 @@ those through `lockstep-init`.
 ```mermaid
 flowchart TD
     A([New project]) --> INIT["lockstep-init<br/>detect repo, ask: components,<br/>tracker, checks, delivery, deploy, tools"]
-    INIT -->|owner approves config| CFG[(".lockstep/<br/>config · STATUS · DECISIONS · LESSONS")]
+    INIT -->|owner approves config| CFG[(".lockstep/<br/>config, then STATUS · DECISIONS · LESSONS<br/>as later stages write them")]
 
     CFG --> S([Session start / resume])
     S --> RES["lockstep-resume<br/>reload skills + config + STATUS"]
@@ -88,7 +88,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     I([Pick issue]) --> T["Intake<br/>read issue + code, assign risk tier"]
-    T --> P["Plan<br/>outcome, scope, non-goals,<br/>acceptance checks, verification"]
+    T --> P["Plan<br/>context, bug before/after, approach,<br/>scope, acceptance checks, risks, decisions"]
     P --> AP1{{"✋ approve plan"}}
     AP1 -->|change| P
     AP1 -->|yes| B["Build<br/>implement → run → observe → fix"]
@@ -138,7 +138,7 @@ flowchart TD
 
 | Tier | Definition | Plan | Review |
 |---|---|---|---|
-| T1 | ≤ `limits.t1_max_changed_lines` (default 50) changed lines, one component, nothing in the T2 list | Short plan in chat, with plan critique | One reviewer, general lens |
+| T1 | ≤ `limits.t1_max_changed_lines` (default 50) changed lines, one component, nothing in the T2 list | Short plan (a plan file under `.lockstep/plans/` plus the chat message), with plan critique | One reviewer, general lens |
 | T2 | Auth, money, data loss, migrations, external calls, concurrency, public API, deploy/CI files, or more than the T1 limit | Plan written into the issue, with plan critique | One reviewer with risk checklists (security, edge cases, concurrency, data, API surface) |
 | T3 | Cross-cutting, hard to reverse, or two defensible designs | Plan in the issue, plan critique, design choices put to the owner | Two independent reviewers; findings must be reproduced by a run |
 
@@ -165,11 +165,6 @@ it.
 The draft lives at `.lockstep/plans/<issue>-<slug>.md` until approval, so the
 critic receives a path, not the conversation.
 
-Before approval, the owner sees the complete plan, including every step in
-`## Approach`, the bug behaviour before and after, scope, acceptance checks and
-decisions. The final message is the plan itself, not a summary; a "what changed"
-list is not a plan.
-
 **✋ The owner approves the plan.** A later change to scope, approach,
 dependencies or API contract goes back to the owner.
 
@@ -195,11 +190,15 @@ Convergence rules:
 - A **fresh subagent**: not a fork, not a continuation of an earlier reviewer.
 - **Artifacts only**: issue, approved plan, diff or commit range, acceptance
   commands, tier, output path. No conversation, no builder explanation.
-- **Read-only**: may read, search and run read-only and acceptance commands.
-  Never edits, commits, pushes or contacts anyone.
-- **Strength**: at least as strong as the builder in both model and effort,
-  stronger in at least one, effort at least high, never a fast or flash model.
-  Ranking is set in config (see 6.6) so it works across providers.
+- **Read-only**: the reviewer has `Read`, `Glob` and `Grep` only (no Bash). It
+  reads, searches and inspects files. The `lockstep-review` skill runs the
+  acceptance commands and records their real output in the brief. The reviewer
+  never edits, commits, pushes or contacts anyone.
+- **Strength**: a model at least as strong as the builder's, never a fast or
+  flash model. Ranking and forbidden models are set in config (see 6.6) so it
+  works across providers. Effort cannot be set on a subagent: the report
+  records `effort: model default (not settable)`, and when that is below
+  `review.minEffort` the owner is asked.
 - Output: findings with `file:line`, a concrete scenario, a suggested fix and a
   bucket: **must-fix** or **should-fix**. Each finding is verified against the
   real file before the builder acts on it.
@@ -353,16 +352,20 @@ Questions, in order:
 
 ```text
 <project>/.lockstep/
-  config.json        project configuration
-  STATUS.md          current checkpoint
-  DECISIONS.md       decision log
-  LESSONS.md         retro lessons
+  config.json        project configuration (written by lockstep-init)
+  STATUS.md          current checkpoint; written by verify, deploy, retro and
+                     discover; a missing file means "no saved state" (creation
+                     policy is open, tracked in a follow-up)
+  DECISIONS.md       decision log (written by lockstep-capture)
+  LESSONS.md         retro lessons (written by lockstep-retro)
   issues/            only when the tracker is "local"
     open/<n>-<slug>.md
     closed/<n>-<slug>.md
   plans/            draft plans used for the plan critique (state, before approval)
   DISCOVERY.md      confirmed discovery summary (state)
-  reviews/          review briefs, diffs and reports (state)
+  DISCUSSION.md     default input of lockstep-split; the owner or the session
+                    saves a discussion there (no skill writes it today)
+  reviews/<issue>/  review-<n>.md, review-<n>-brief.md, review-<n>-diff.patch (state)
   verify/           verification reports (state)
 
 ~/.config/lockstep/config.json        per-user guard preferences and switches
@@ -418,7 +421,7 @@ those preferences, so a committed file cannot weaken another user's guard.
     "branchPattern": "{type}/{issue}-{slug}",
     "prStyle": "ready",
     "mergeStyle": "squash",
-    "requirePipeline": true
+    "requirePipeline": false
   },
   "knowledge": { "kind": "wiki", "path": ".wiki" },
   "limits": { "t1_max_changed_lines": 50, "max_fix_loops": 3 },
@@ -498,7 +501,8 @@ path and content (or diff) and wait for the owner's yes. Close appends a final
 comment, sets `Status: closed`, then moves the file to `closed/`.
 
 Adapters: `local` (folder), `github` (`gh`), `gitlab` (`glab`). Asana (MCP) and
-Jira (MCP or CLI) are planned. A hosted project must be named by the owner (a
+Jira (MCP or CLI) are planned: the config validator and `lockstep-init` accept
+`asana` and `jira`, but no adapter exists yet. A hosted project must be named by the owner (a
 repository or project URL, host included); the adapters never assume a remote or
 `gitlab.com`. Read operations need no approval. `create`,
 `comment`, `update`, `close` and `link` are external actions and need **✋
@@ -518,7 +522,9 @@ the agent asks the owner to arrange the review instead of passing the gate.
 
 ### 7.1 STATUS.md
 
-Updated automatically at every stage change and before any stop. Shape:
+The entry skill's rule is to update it at every stage change and before any
+stop. Today the skills that write it are verify, deploy, retro and discover;
+plan, review, split and init do not. Shape:
 
 ```text
 Active skill: lockstep
@@ -572,7 +578,8 @@ unavailable, report `not checked` with the reason.
 
 At session start and after compaction, interruption or handoff:
 
-1. Reload the `lockstep` entry skill.
+1. The `lockstep` entry skill is already loaded by the SessionStart hook (or the
+   `AGENTS.md` fallback block); `lockstep-resume` does the remaining steps.
 2. Reload repository instructions and `.lockstep/config.json`.
 3. Read `STATUS.md` and the relevant `DECISIONS.md` entries.
 4. Check the tracker and git state for the active issue (branch, MR/PR,
@@ -639,8 +646,13 @@ denies when it is unsure.
    (`git rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`,
    `filter-branch --*-filter`/`--setup`) have their command analysed like
    `bash -c`. xargs looks through wrappers (`xargs env git`).
-   Writes to the installed Lockstep plugin are denied, so the guard cannot be
-   edited away by the agent. Writes to the per-user guard preferences
+   Writes to the installed Lockstep plugin (under `~/.claude/plugins`) are
+   denied, so the guard cannot be edited away by the agent. A development
+   checkout loaded with `claude --plugin-dir` is not under that folder and is
+   deliberately unprotected, so it stays editable (owner decision 2026-12-10).
+   The owner also wants a normal install to ask instead of deny, so a change
+   needs approval but is possible; that is a code change, tracked separately.
+   Writes to the per-user guard preferences
    (`~/.config/lockstep/config.json`, `$XDG_CONFIG_HOME` respected) ask, so the
    agent can only relax the guard with the owner's approval. Commands that print
    tokens (`gh auth token`, `git credential fill`,
@@ -802,7 +814,7 @@ Implementations share one rules file:
 
 | Agent | Job |
 |---|---|
-| `lockstep-reviewer` | Read-only reviewer. Code, architecture and security lenses chosen by tier |
+| `lockstep-reviewer` | Read-only reviewer. Lens chosen by tier: general (T1); security, edge cases, concurrency, data, API surface (T2); two reviewers (T3) |
 | `lockstep-critic` | Read-only plan critic for every plan (replaces outside plan-review skills) |
 
 Build has no skill of its own: the rules in `lockstep` and 4.3 govern it.
@@ -829,33 +841,33 @@ Pi).
 - Other agents (Codex, Cursor, OpenCode) are out of scope for now; the skill
   format keeps them possible later.
 
-### Repository layout (planned)
+### Repository layout (shipped)
 
 ```text
 lockstep-agentic/
-  README.md
-  DESIGN.md
-  LICENSE
+  README.md  DESIGN.md  LICENSE  package.json
   .claude-plugin/marketplace.json
+  docs/                          HANDOFF.md, BUILD-PLAN.md
+  scripts/eval.mjs               eval runner and gate
+  tests/*.test.mjs
   plugins/lockstep/
-    .claude-plugin/plugin.json
+    .claude-plugin/plugin.json   skills only; agents/ and hooks/hooks.json are default-discovered
     skills/<one folder per skill>/SKILL.md
     agents/lockstep-reviewer.md
     agents/lockstep-critic.md
-    trackers/{github,gitlab,asana,jira,local}.md
+    trackers/{github,gitlab,local}.md
     templates/{issue,plan,status,decision,lesson,review-report,deploy-checklist}.md
     config.schema.json
-    guard/rules.json
-    guard/core.mjs
-    guard/config.mjs
+    guard/{rules.json,core.mjs,config.mjs,hook.mjs,hook-lib.mjs,worker.mjs}
+    hooks/{hooks.json,session-start.mjs}
     init/managed.mjs
     git/pre-push
-    hooks/hooks.json            (Claude Code)
-    omp/extension.ts            (oh-my-pi guard and activation)
-    omp/agents/                 (oh-my-pi reviewer definitions)
-    git/pre-push
-  tests/
+    evals/<group>/<case>/        case.yaml, prompt.md, fixture.sh, graders/
 ```
+
+Planned, not built: `trackers/{asana,jira}.md`, and for oh-my-pi
+`omp/extension.ts` (guard and activation) and `omp/agents/` (reviewer
+definitions).
 
 ## 11. Out of scope
 
