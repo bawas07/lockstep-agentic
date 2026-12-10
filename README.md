@@ -152,10 +152,8 @@ through `lockstep-resume`.
 
 Pre-1.0. The Claude Code loop is usable. Known gaps:
 
-- The GitLab adapter is shipped but its manual create → comment → link → close
-  run is unverified.
-- The local tracker's close-move has no automated eval (the eval sandbox blocks
-  shell writes under `/tmp`).
+- The local tracker's close-move is unverified: it has no automated eval (the
+  eval sandbox blocks shell writes under `/tmp`).
 - The guard has a documented long tail ([issue #17](https://github.com/bawas07/lockstep-agentic/issues/17)).
 - oh-my-pi support is the next phase, not shipped.
 
