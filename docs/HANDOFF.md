@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-05. Repository: `bawas07/lockstep-agentic` (private, MIT),
+State as of 2026-12-10 (plugin 0.1.4). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -37,7 +37,9 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #9 | Review skill and reviewer agent | #26 |
 | #10 | Verify and deploy skills | #27 |
 | #11 | Split and retro skills | #29 |
-| #28 | Discovery interview | this PR |
+| #28 | Discovery interview | #30 |
+| #33 | Guard: ask only at gates, with switches (vflow model) | #34 |
+| #42 | Present the complete plan after planning and review (`## Context`, real repro output); landed directly on `main` as 7157548, recorded retroactively | — |
 | — | Docs: oh-my-pi is the next target; activation documented | #21 |
 
 What exists in `plugins/lockstep/`:
@@ -70,7 +72,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (752 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (1346 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -79,10 +81,13 @@ runner + gate), `npm test`, `npm run eval`.
 
 | Issue | What | Tier | Notes |
 |---|---|---|---|
-| #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals landed on `feat/6-local-tracker`; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
+| #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals merged in #23; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
 | #12 | GitHub and GitLab tracker adapters | T2 | Adapters + contract test built. GitHub manual run recorded on `bawas07/fitquest` (#1 closed, #2 open, create/comment/label/link/close). GitLab **Blocked**: no personal host; issue stays open. |
-| #33 | Guard: ask only at gates, with switches (vflow model) | T3 | In progress on `feat/33-guard-gates` (worktree `../lockstep-33`); plan and critique on the issue. Found while dogfooding SIP-Backend for #13. Then close #32 as superseded and re-triage #17. |
-| #13 | Dogfood and README | T2 | README draft on `main` (uncommitted) still describes the pre-#33 guard; update it after #33. Needs a new dogfood issue (#32 is superseded). |
+| #40 | Guard: gates, secrets and integrity only; drop `downloads`/`remote`/`pipedShell` | T3 | Newest owner direction (2026-12-08), draft plan on the issue, not yet critiqued or approved. It would remove the #33 switches and the loopback exemption; README and guard code still describe the #33 model until it lands. |
+| #35, #36, #37, #39 | Guard long tail (file:// secret URLs, code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage against #40 first: some may become moot if categories are deleted. |
+| #38 | Process: re-triage #17 and choose the next #13 dogfood issue | T1 | Do before picking #13 or #17. |
+| #41 | Reviewer re-runs the acceptance checks itself | T2 | Review process change. |
+| #13 | Dogfood and README | T2 | README draft on `main` (uncommitted, with `tests/readme.test.mjs`) describes the #33 guard; update it after #40 if #40 lands. Needs a new dogfood issue (#32 is superseded). |
 | #17 | Guard: remaining should-fix items from the #3 reviews | T2 | Long tail; keep false positives at zero |
 | later | oh-my-pi support | — | Separate plan; DESIGN §12 has the research notes |
 
@@ -96,13 +101,17 @@ verification. Read the issue **and its comments** (decisions are recorded there)
 This is the Lockstep process itself, followed by hand while building it.
 
 1. **Read** the issue and comments, DESIGN, BUILD-PLAN, and the code it touches.
-2. **Plan**: outcome, work, scope, non-goals, acceptance checks (behaviour →
-   command → expected result), verification, risks, rollback, stopping point,
-   delivery steps. Explain the plan to the owner **before** changing anything.
-3. **Critique**: a fresh subagent (strong model, high effort, read-only) gets
+2. **Plan**: the plan template's ten sections: Context (is it a bug or a
+   feature, and why), Bug before/after (real output or `not run`), Approach,
+   Critical files, Scope (In / Not in scope), Acceptance checks (behaviour →
+   command → expected result), Verification, Risks and rollback, Decisions for
+   you, Stopping point. Explain the plan to the owner **before** changing
+   anything. The final message is the complete plan, never a "what changed" list.
+3. **Critique**: a fresh subagent (strongest allowed model, read-only; effort
+   cannot be set, so it is recorded as the model default) gets
    only artifacts (issue, plan, DESIGN, files) — never the conversation. Apply
    its findings; bring real design choices to the owner as a short list with a
-   recommendation.
+   recommendation. The critique shows in the final message as one status line.
 4. **Owner approves the plan.** T2/T3 plans are also posted as an issue comment
    (a tracker write: needs a yes).
 5. **Build** on a branch `feat/<issue>-<slug>` (or `docs/<slug>`). Tests first
@@ -124,7 +133,10 @@ This is the Lockstep process itself, followed by hand while building it.
 
 ## 5. Guardrails
 
-**Approvals (hard rule).** Never commit, push, open/merge a PR, create/comment
+**Approvals (hard rule).** This is the owner's process rule for building
+Lockstep itself: the product does not gate commits (only push, PR/MR, merge,
+tracker writes and deploy). The owner may relax it (for example, allow commits
+without asking) by saying so; until then it stands. Never commit, push, open/merge a PR, create/comment
 on/close an issue, publish, deploy or contact anything external without the
 owner's explicit yes for that action. A yes covers that action only. Reading
 (`gh issue view`, `gh pr view`, `git log`) needs no approval.
@@ -135,7 +147,9 @@ plan to do before applying changes.
 **Owner decisions are binding.** They are recorded in DESIGN 8.2, the issue
 comments and PR descriptions. Key ones:
 - Hard approval every time; no standing or batch delegation in the product.
-- Guard (#33, replaces the #3 install/merge/download decisions): it asks only
+- Guard (#33, replaces the #3 install/merge/download decisions; #40 may remove
+  the `downloads`/`remote`/`pipedShell` switches and the loopback exemption, so
+  treat them as current, not final): it asks only
   at gates (push, MR/PR, merge, tracker writes, deploy/publish, HTTP clients
   sending data); commit does not ask (approval at push); integrity checks and
   secrets are locked; `downloads`, `remote` and `pipedShell` ask by default and

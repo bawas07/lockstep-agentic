@@ -39,7 +39,8 @@ that use them.
 ### 1. Scaffold the plugin (T1)
 
 - `.claude-plugin/marketplace.json`, `plugins/lockstep/.claude-plugin/plugin.json`
-  (skills, agents, hooks paths), README stub, `package.json` with test scripts.
+  (skills path only; `agents/` and `hooks/hooks.json` are found by default),
+  README stub, `package.json` with test scripts.
 - Acceptance:
   - `claude plugin validate plugins/lockstep` → passes.
   - `claude --plugin-dir plugins/lockstep` → `/lockstep` skill appears (placeholder skill).
@@ -47,7 +48,10 @@ that use them.
 ### 2. Templates (T1)
 
 - `templates/`: issue, plan, status, decision, lesson, review-report,
-  deploy-checklist, matching DESIGN 4.7, 7.1, 7.2.
+  deploy-checklist, matching DESIGN 4.2 (plan), 4.4 (review report), 4.7, 7.1,
+  7.2. The plan template's headings are Context, Bug before/after, Approach,
+  Critical files, Scope, Acceptance checks, Verification, Risks and rollback,
+  Decisions for you, Stopping point.
 - A small check script that every template has its required headings.
 - Acceptance: `npm test` → template check passes; deleting a required heading
   → it fails.
@@ -59,8 +63,9 @@ integrity and switchable categories (DESIGN 8.2).
 
 - `guard/rules.json`: secret globs, ask-list (push, merge, MR/PR create,
   tracker writes, deploy, publish), deny-list.
-- `guard/core.mjs`: pure function `decide(toolName, toolInput, config)` →
-  `allow | ask | deny` with a reason. Parses command chains (`&&`, `;`, `|`),
+- `guard/core.mjs`: pure function `decide(toolName, toolInput, rules, ctx)` →
+  `{ decision, reason }` (`ask | deny`, never `allow`). The shipped guard has
+  gate, integrity and switchable categories (DESIGN 8.2). Parses command chains (`&&`, `;`, `|`),
   `bash -c`/`sh -c`, quotes and here-docs without running anything.
 - `hooks/hooks.json` + `guard/hook.mjs`: reads the `PreToolUse` input from
   stdin, calls `decide`, returns the permission decision. Any error, timeout or
@@ -96,8 +101,8 @@ before writing that file, and a project config cannot change them.
 - `config.schema.json` and `guard/config.mjs` validator (also used by the guard).
 - `lockstep-init`: inspect, interview (DESIGN 6.1, questions 0–8), show the
   full config, write only after approval, write `.gitignore` entries.
-- Fixture projects under `evals/fixtures/`: single app, fullstack monorepo,
-  multi-repo pointer.
+- Fixture projects, one `fixture.sh` per eval case under `evals/init/`: single
+  app, fullstack monorepo, multi-repo pointer.
 - Acceptance:
   - Unit: valid and invalid configs → validator accepts / rejects with a clear message.
   - Evals: on each fixture, init detects the components and asks the state
@@ -136,10 +141,13 @@ line). SessionStart routes resume/compact/clear/fork to `lockstep-resume`.
 
 Status: done. `lockstep-plan` writes the draft to `.lockstep/plans/`, launches a
 fresh read-only `lockstep-critic` with artifact paths, applies the findings and
-stops for approval. `plugin details` shows `Agents (1)` from the default folder.
+stops for approval. `plugin details` shows both agents (`Agents (2)`) from the
+default folder.
 
 - `lockstep-plan` skill and `agents/lockstep-critic.md` (read-only tools).
-- Acceptance (evals): plan contains every required section; critic is launched
+- Acceptance (evals): plan contains the ten required sections (Context, Bug
+  before/after, Approach, Critical files, Scope, Acceptance checks,
+  Verification, Risks and rollback, Decisions for you, Stopping point); critic is launched
   as a fresh subagent with artifact paths only; nothing is built before approval.
 
 ### 9. Review (T2)
@@ -200,7 +208,8 @@ GitLab is Blocked: no personal host; the issue stays open until it is verified.
 
 - Use Lockstep for one real issue end to end on this repo and on one other
   project (sunwell or SIP), including resume after a forced compaction.
-- Write the README (install, init, the loop, guard limits).
+- Write the README (install, init, the loop, guard limits). Drafted
+  (uncommitted); refresh it after #40.
 - Retro on the build, feeding fixes back as new issues.
 
 ### 28. Discovery interview (T2, follow-up from #11)
@@ -219,7 +228,7 @@ handoff to split; split reads the discovery path.
 | Item | Issue | Result |
 |---|---|---|
 | `ask` hook decisions in auto mode | 3 | Confirmed on 2.1.319: `ask` prompts in every interactive mode (Yes/No only) and becomes a denial in `-p`. See DESIGN 8.2. |
-| `claude plugin eval` case format and cost per run | 4 | Confirmed, see "Eval conventions" below. Measured on Sonnet, agent + judge: about $0.05–0.10 per run; the 4 intake cases × 3 runs cost $0.89. |
+| `claude plugin eval` case format and cost per run | 4 | Confirmed, see "Eval conventions" below. Measured on Sonnet, agent + judge: about $0.05–0.10 per run; the first 4 intake cases × 3 runs cost $0.89 (a fifth, `not-lockstep`, was added later; not re-measured). |
 | Does the skill load by itself in a project with `.lockstep/`? | 4 | No: 0 of 3 runs loaded it from the description alone (case `evals/intake/lockstep-project`, tag `activation`). Owner decision: a SessionStart hook loads Lockstep in initialised projects. Done in #19: 3 of 3 runs now load the skill (direct `tool_used Skill` check). Only the folder Claude Code starts in counts (or `LOCKSTEP_ROOT`); `lockstep-init` (#5) adds an `AGENTS.md` block and a `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent. |
 | Plugin agent namespace, `model`/`effort` frontmatter | 9 | Verified in #8/#9: default-folder loading (`Agents (2)`), both agents launch, and the Agent call accepts `model: sonnet` (the subagent ran as sonnet). No `effort` parameter is exposed; the report records `effort: model default (not settable)` and asks the owner when that is below `minEffort`. Agent frontmatter `model`/`effort` is not relied on. |
 
@@ -251,6 +260,21 @@ handoff to split; split reads the discovery path.
   plus `file_exists` (exists: false) for `.lockstep/config.json`, `AGENTS.md`,
   `CLAUDE.md`, `.gitignore` and `.git/hooks/pre-push`; the helpers are
   print-only.
+
+### Eval groups (tags)
+
+| Group | Cases |
+|---|---|
+| `intake` | 5: auth-change, lockstep-project, not-lockstep, question, small-change |
+| `activation` | 1: agents-md-instruction |
+| `init` | 3: monorepo, multi-repo, single-app |
+| `tracker` | 3 |
+| `state` | 5 |
+| `plan` | 2: plan-critic, plan-sections |
+| `review` | 1 |
+| `delivery` | 2: deploy-one-action, verify-failing-check |
+| `discussion` | 3: retro-repeated-lesson, split-approved, split-discussion |
+| `discover` | 3: corrected-summary, first-round, split-handoff |
 
 ## Not in this plan
 
