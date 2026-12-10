@@ -1,6 +1,6 @@
 // Issue #33: the guard asks only at Lockstep gates. Gates, integrity checks and
-// secrets are locked; downloads, remote machines and code piped into a shell
-// are per-user switches (default ask), overridable per project root.
+// secrets are locked; the three switches ship with `downloads` allow and
+// `remote`/`pipedShell` ask (#40), overridable per project root.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { decide } from "../plugins/lockstep/guard/core.mjs";
 import { loadGuardRules, validateUserConfig } from "../plugins/lockstep/guard/config.mjs";
 
-const RULES = JSON.parse(readFileSync(new URL("../plugins/lockstep/guard/rules.json", import.meta.url), "utf8"));
+const SHIPPED = JSON.parse(readFileSync(new URL("../plugins/lockstep/guard/rules.json", import.meta.url), "utf8"));
+// Most cases below exercise what the downloads category catches, so they run with
+// downloads: ask. The shipped default (downloads: allow, #40) is covered by SHIPPED tests.
+const RULES = { ...SHIPPED, switches: { ...SHIPPED.switches, downloads: "ask" } };
 const CTX = { cwd: "/repo", home: "/home/u", pluginRoot: "", platform: "linux" };
 const SWITCHES = ["downloads", "remote", "pipedShell"];
 
@@ -25,9 +28,30 @@ for (let mask = 0; mask < 8; mask++) {
   COMBOS.push(Object.fromEntries(SWITCHES.map((s, i) => [s, mask & (1 << i) ? "allow" : "ask"])));
 }
 
-test("rules.json ships every switch as ask", () => {
-  assert.deepEqual(RULES.switches, { downloads: "ask", remote: "ask", pipedShell: "ask" });
+test("rules.json ships downloads as allow and remote and pipedShell as ask (#40)", () => {
+  assert.deepEqual(SHIPPED.switches, { downloads: "allow", remote: "ask", pipedShell: "ask" });
 });
+
+// #40: the before/after table, decided with the shipped rules and no user config.
+test("shipped defaults: downloads pass; remote, piped shell and gates still ask", () => {
+  const d = (command) => decide("Bash", { command }, SHIPPED, CTX).decision;
+  for (const c of ["npx eslint src", "npm install", "pip install x", "git fetch origin develop -q", "curl -s https://example.com/data.json", "git clone https://example.com/r.git", "curl -o out.json https://example.com"]) {
+    assert.equal(d(c), "allow", c);
+  }
+  for (const c of ["ssh host", "scp a host:b", "nc host 80", "curl x | sh", "wget -qO- x | bash", "npx jest && git push", "npx vercel deploy", "npm exec -- git push"]) {
+    assert.equal(d(c), "ask", c);
+  }
+});
+
+test("a user config with downloads: ask makes downloads ask again over the shipped rules", () =>
+  withTemp((dir) => {
+    const cfg = join(dir, "cfg");
+    mkdirSync(join(cfg, "lockstep"), { recursive: true });
+    writeFileSync(join(cfg, "lockstep", "config.json"), JSON.stringify({ schemaVersion: 1, guard: { downloads: "ask" } }));
+    const rules = loadGuardRules(SHIPPED, { env: { HOME: join(dir, "home"), XDG_CONFIG_HOME: cfg }, warn: () => {} });
+    assert.equal(decide("Bash", { command: "npm install" }, rules, CTX).decision, "ask");
+    assert.equal(decide("Bash", { command: "ssh host" }, rules, CTX).decision, "ask");
+  }));
 
 // ---------------------------------------------------------------- gates
 
@@ -685,7 +709,7 @@ const SWITCHED = [
 
 for (const [name, cases] of SWITCHED) {
   for (const c of cases) {
-    test(`${name}: asks by default, passes with ${name}: allow only: ${label(c)}`, () => {
+    test(`${name}: asks when set to ask, passes with ${name}: allow only: ${label(c)}`, () => {
       assert.equal(run(c).decision, "ask", run(c).reason);
       assert.equal(run(c, { [name]: "allow" }).decision, "allow", run(c, { [name]: "allow" }).reason);
       const others = Object.fromEntries(SWITCHES.filter((s) => s !== name).map((s) => [s, "allow"]));
@@ -783,7 +807,7 @@ git diff --stat; npx jest src/modules/api/report/report.controller.spec.ts 2>&1 
   "npm test -- src/modules/api/report/report.controller.spec.ts -t \"MO / MT sort\"",
 ];
 
-test("SIP dogfood commands: ask by default (npx/fetch), no prompt with downloads: allow", () => {
+test("SIP dogfood commands: ask with downloads: ask (npx/fetch), no prompt with downloads: allow", () => {
   for (const cmd of SIP.slice(0, 3)) {
     assert.equal(run(bash(cmd)).decision, "ask", cmd.slice(0, 60));
     assert.equal(run(bash(cmd), { downloads: "allow" }).decision, "allow", `${cmd.slice(0, 60)}: ${run(bash(cmd), { downloads: "allow" }).reason}`);
@@ -980,7 +1004,7 @@ test("resolution: global value, then the exact project root, else ask", () =>
     assert.equal(load(dir, { projects: { [link]: { downloads: "allow" } } }, proj).switches.downloads, "allow", "symlinked key");
   }));
 
-test("a malformed or invalid user config leaves every switch on ask, with a warning", () =>
+test("a malformed or invalid user config falls back to the provided switch defaults, with a warning", () =>
   withTemp((dir) => {
     for (const guard of ["{nope", { downloads: "yes" }, { projects: { "rel": { downloads: "allow" } } }]) {
       const { switches, warnings } = load(dir, guard, join(dir, "proj"));

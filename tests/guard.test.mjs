@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decide, HANDLED_TOOLS } from "../plugins/lockstep/guard/core.mjs";
 
-const RULES = JSON.parse(readFileSync(new URL("../plugins/lockstep/guard/rules.json", import.meta.url), "utf8"));
+const SHIPPED = JSON.parse(readFileSync(new URL("../plugins/lockstep/guard/rules.json", import.meta.url), "utf8"));
+// Most cases below exercise what the downloads category catches, so they run with
+// downloads: ask. The shipped default (downloads: allow, #40) is covered by SHIPPED tests.
+const RULES = { ...SHIPPED, switches: { ...SHIPPED.switches, downloads: "ask" } };
 const HOOKS = JSON.parse(readFileSync(new URL("../plugins/lockstep/hooks/hooks.json", import.meta.url), "utf8"));
 const CTX = { cwd: "/repo", home: "/home/u", pluginRoot: "", platform: "linux" };
 

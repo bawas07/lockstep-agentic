@@ -133,20 +133,23 @@ test("shipped command: user homeExempt allows a home file and still denies a key
 test("shipped command: optionalInstalls.enabled false allows a declared download", () =>
   withTemp((dir) => {
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
-    writeUserConfig(dir, { schemaVersion: 1, guard: { optionalInstalls: { enabled: false } } });
+    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "ask", optionalInstalls: { enabled: false } } });
     assert.equal(shipped(input("Bash", { command: "go mod download" }), undefined, env).stdout, "");
   }));
 
-test("shipped command: optionalInstalls.enabled true still asks", () =>
+test("shipped command: optionalInstalls.enabled true asks when downloads is ask; the shipped default passes (#40)", () =>
   withTemp((dir) => {
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
-    writeUserConfig(dir, { schemaVersion: 1, guard: { optionalInstalls: { enabled: true } } });
+    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "ask", optionalInstalls: { enabled: true } } });
     const r = shipped(input("Bash", { command: "go mod download" }), undefined, env);
     assert.equal(r.status, 0);
     assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+    writeUserConfig(dir, { schemaVersion: 1, guard: { optionalInstalls: { enabled: true } } });
+    const dflt = shipped(input("Bash", { command: "go mod download" }), undefined, env);
+    assert.equal(dflt.stdout, "", "downloads defaults to allow");
   }));
 
-test("shipped command: a malformed user config falls back to the strict defaults", () =>
+test("shipped command: a malformed user config falls back to the shipped defaults", () =>
   withTemp((dir) => {
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
     writeUserConfig(dir, "{nope");
@@ -171,13 +174,13 @@ test("shipped command: writing the user config asks, via Write and via a redirec
 
 // ---- Issue #33: switches, per project root ----
 
-test("shipped command: downloads allow for the launch folder only; gates still ask", () =>
+test("shipped command: downloads allow for the launch folder only when the global value is ask; gates still ask", () =>
   withTemp((dir) => {
     const proj = join(dir, "proj");
     const other = join(dir, "other");
     mkdirSync(proj);
     mkdirSync(other);
-    writeUserConfig(dir, { schemaVersion: 1, guard: { projects: { [proj]: { downloads: "allow" } } } });
+    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "ask", projects: { [proj]: { downloads: "allow" } } } });
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
     const npx = input("Bash", { command: "npx jest src/a.spec.ts" });
     const here = shipped(npx, undefined, { ...env, CLAUDE_PROJECT_DIR: proj });
@@ -195,17 +198,23 @@ test("shipped command: a committed project config cannot relax the guard", () =>
     mkdirSync(join(proj, ".lockstep"), { recursive: true });
     writeFileSync(join(proj, ".lockstep", "config.json"), JSON.stringify({ guard: { downloads: "allow", pipedShell: "allow" } }));
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg"), CLAUDE_PROJECT_DIR: proj };
-    for (const command of ["npx jest", "echo ls | sh"]) {
+    for (const command of ["ssh host", "echo ls | sh"]) {
       const r = shipped(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: proj, hook_event_name: "PreToolUse" }), undefined, env);
       assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask", command);
     }
   }));
 
-test("shipped command: an invalid switch value keeps the strict defaults and warns", () =>
+test("shipped command: an invalid switch value keeps the shipped defaults and warns", () =>
   withTemp((dir) => {
-    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "yes" } });
+    writeUserConfig(dir, { schemaVersion: 1, guard: { pipedShell: "yes" } });
     const env = { HOME: join(dir, "home"), XDG_CONFIG_HOME: join(dir, "cfg") };
-    const r = shipped(input("Bash", { command: "npx jest" }), undefined, env);
+    const r = shipped(input("Bash", { command: "echo ls | sh" }), undefined, env);
     assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
-    assert.match(r.stderr, /ignoring .*guard\.downloads/);
+    assert.match(r.stderr, /ignoring .*guard\.pipedShell/);
+    // Known risk (#40): an invalid file is ignored as a whole, so a user's
+    // downloads: ask is lost and the shipped downloads: allow applies.
+    writeUserConfig(dir, { schemaVersion: 1, guard: { downloads: "ask", pipedShell: "yes" } });
+    const lost = shipped(input("Bash", { command: "npx jest" }), undefined, env);
+    assert.equal(lost.stdout, "");
+    assert.match(lost.stderr, /ignoring/);
   }));

@@ -127,9 +127,12 @@ closed when it cannot decide. DESIGN §8.2 has the full table.
 
 It no longer asks for commit (approval moves to push), local merge, inline
 interpreter code, `bash script.sh`, or awk/sed execution. Three categories are
-switchable per user or launch folder in `~/.config/lockstep/config.json`,
-default `ask`: `downloads`, `remote` machines, and code piped into a shell
-(`pipedShell`). HTTP requests to the local machine (loopback URLs) get no
+switchable per user or launch folder in `~/.config/lockstep/config.json`:
+`downloads` (npx, installs, curl/wget reads, git fetch/clone) default to `allow`
+since 0.2.0, while `remote` machines (ssh, scp, nc) and code piped into a shell
+(`pipedShell`) default to `ask`. Known risk: a download can save a file into a
+protected path (for example `curl -o .git/hooks/pre-push`); writes through the
+file tools, redirects and `cp` still ask. HTTP requests to the local machine (loopback URLs) get no
 decision from the HTTP rules.
 
 It is **not a wall**. It reads command text, not the programs a command runs.

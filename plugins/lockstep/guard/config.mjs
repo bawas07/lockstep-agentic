@@ -337,7 +337,8 @@ const realOrNull = (p) => {
 // The switches for this session: the entry for the launch folder
 // (CLAUDE_PROJECT_DIR, matched exactly after resolving symlinks; never an
 // ancestor and never the agent's cwd), else the global value, else the rules
-// default (ask). A launch folder that cannot be resolved gets the global values.
+// default (downloads allow, remote and pipedShell ask; #40). A launch folder that
+// cannot be resolved gets the global values.
 export function resolveSwitches(rules, guard, projectDir) {
   const out = { ...(rules.switches ?? {}) };
   for (const key of GUARD_SWITCHES) if (SWITCH_VALUES.includes(guard?.[key])) out[key] = guard[key];
@@ -372,10 +373,9 @@ export function mergeGuardRules(rules, userConfig, projectDir) {
 }
 
 // Reads and applies the user config. A missing file is normal; a malformed or
-// invalid one is ignored with a warning, because the plugin defaults are the
-// strict values (empty homeExempt, optional installs ask,
-// every switch ask). Falling back can
-// never relax the guard.
+// invalid one is ignored with a warning and the shipped defaults apply (empty
+// homeExempt, optional installs ask, downloads allow, remote and pipedShell
+// ask). Known risk (#40): a user's `downloads: ask` is lost in that case.
 export function loadGuardRules(rules, { env = process.env, warn = () => {} } = {}) {
   const file = userConfigPath(env);
   let text;

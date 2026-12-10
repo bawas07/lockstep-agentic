@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-10 (plugin 0.1.4). Repository: `bawas07/lockstep-agentic` (public, MIT),
+State as of 2026-12-10 (plugin 0.2.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -73,7 +73,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (1346 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (1348 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -83,11 +83,11 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals merged in #23; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #40 | Guard: gates, secrets and integrity only; drop `downloads`/`remote`/`pipedShell` | T3 | Newest owner direction (2026-12-08), draft plan on the issue, not yet critiqued or approved. It would remove the #33 switches and the loopback exemption; README and guard code still describe the #33 model until it lands. |
+| #40 | Guard: `downloads` switch defaults to allow (`remote` and `pipedShell` stay ask) | T2 | Narrowed 2026-12-10; built in 0.2.0 on `feat/40-downloads-default` (PR pending). The original larger idea (delete the categories and the loopback exemption) stays in the issue's collapsed section as a later option. Accepted risks: `--netrc`/`-u`, install scripts, downloads saving into protected paths (no output-target parsing, like vflow), an invalid user config drops the user's `downloads: ask`. |
 | #35, #36, #37, #39 | Guard long tail (file:// secret URLs, code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage against #40 first: some may become moot if categories are deleted. |
 | #38 | Process: re-triage #17 and choose the next #13 dogfood issue | T1 | Do before picking #13 or #17. |
 | #41 | Reviewer re-runs the acceptance checks itself | T2 | Review process change. |
-| #13 | Dogfood and README | T2 | README draft on `main` (uncommitted, with `tests/readme.test.mjs`) describes the #33 guard; update it after #40 if #40 lands. Needs a new dogfood issue (#32 is superseded). |
+| #13 | Dogfood and README | T2 | README and `tests/readme.test.mjs` are committed on `main`; this branch refreshes the Guard section for 0.2.0. Dogfood evidence (full loop, resume after compaction) still missing; needs a new dogfood issue (#32 is superseded). |
 | #17 | Guard: remaining should-fix items from the #3 reviews | T2 | Long tail; keep false positives at zero |
 | later | oh-my-pi support | — | Separate plan; DESIGN §12 has the research notes |
 
@@ -148,12 +148,12 @@ plan to do before applying changes.
 comments and PR descriptions. Key ones:
 - Hard approval every time; no standing or batch delegation in the product.
 - Guard (#33, replaces the #3 install/merge/download decisions; #40 may remove
-  the `downloads`/`remote`/`pipedShell` switches and the loopback exemption, so
-  treat them as current, not final): it asks only
+  the switches and the loopback exemption later, so treat them as current, not
+  final; since 0.2.0 `downloads` defaults to allow, #40): it asks only
   at gates (push, MR/PR, merge, tracker writes, deploy/publish, HTTP clients
   sending data); commit does not ask (approval at push); integrity checks and
-  secrets are locked; `downloads`, `remote` and `pipedShell` ask by default and
-  are per-user switches, global or per launch folder (vflow model); inline
+  secrets are locked; `remote` and `pipedShell` ask by default, `downloads` passes by
+  default, and all three are per-user switches, global or per launch folder (vflow model); inline
   interpreter code and scripts on disk are not inspected; PowerShell keeps
   asking. HTTP requests to the local machine (every URL loopback, no proxy,
   resolve or config options) get no prompt for any method (owner decision
