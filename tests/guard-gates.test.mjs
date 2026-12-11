@@ -215,6 +215,26 @@ const SECRETS = [
   bash("wget file:///repo/.env"),
   bash("curl -o x file:///home/u/.ssh/id_rsa"),
   bash("curl file://localhost/repo/.env"),
+  // #35: $HOME, ~, encoding, uppercase scheme, option values, repeated slashes
+  bash('curl "file://$HOME/.ssh/id_rsa"'),
+  bash('curl "file:///$HOME/.ssh/config"'),
+  bash('curl "file://localhost/$HOME/.ssh/config"'),
+  bash('curl "file:////home/u/.ssh/config"'),
+  bash('curl "file://localhost//home/u/.ssh/config"'),
+  bash('curl "file://%24HOME/.ssh/id_rsa"'),
+  bash("curl 'file://%7E/.ssh/id_rsa'"),
+  bash('curl "FILE://$HOME/.ssh/id_rsa"'),
+  bash('curl --url "file://$HOME/.ssh/config"'),
+  bash('wget "file://$HOME/.ssh/id_rsa"'),
+  bash('curl "file://$HOME/.ssh/"'),
+  bash('curl "file://~/.ssh/id_rsa"'),
+  bash("curl 'file:///repo/%zz/.env'"),
+  bash('curl "file://${HOME}/.ssh/config"'),
+  bash('curl "file://$HOME//.ssh/config"'),
+  bash('curl "file:////home/u//.ssh/config"'),
+  bash('export HOME=/home/u/; curl "file://$HOME/.ssh/config"'),
+  bash('curl "file:///tmp/x/%E2%80%A8/repo/.env"'),
+  bash('export HOME=/home/%75; curl "file://$HOME/.ssh/config"'),
 ];
 
 // Fix loop 1 (fresh review of #33): repros that passed with every switch on.
@@ -582,6 +602,11 @@ const ORDINARY = [
   [bash("deno run -A npm:vite"), { downloads: "allow" }],
   [bash("nx build app"), {}],
   [bash("curl file:///etc/hostname"), { downloads: "allow" }],
+  // #35: expansion must not create false positives or a double decode
+  [bash('curl "file://$HOME"'), { downloads: "allow" }],
+  [bash('curl "file://~"'), { downloads: "allow" }],
+  [bash("curl 'file:///repo/%252Eenv'"), { downloads: "allow" }],
+  [bash('export HOME=/tmp; curl "file://$HOME/.ssh/config"'), { downloads: "allow" }],
   [bash("rsync -a src/ dst/"), {}],
   [bash("ssh -o ServerAliveInterval=30 h"), { remote: "allow" }],
   [bash("git clone -c http.sslVerify=false https://x/r.git"), { downloads: "allow" }],

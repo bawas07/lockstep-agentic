@@ -190,6 +190,29 @@ function expandHome(text, home) {
   return text.replace(/^\$\{?HOME\}?(?=\/|$)/, home);
 }
 
+// The path of a curl/wget file:// operand, normalized for the secret check
+// (#35): decode once, expand $HOME from a tracked assignment (else ctx.home)
+// and a leading ~, then collapse repeated slashes. Returns null when the
+// operand is not a file:// URL. Only the secret check sees the expanded form.
+function fileUrlSecretPath(text, ctx, state) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(text);
+  } catch {
+    decoded = text;
+  }
+  let home = expandHome(state?.vars?.HOME ?? ctx.home, ctx.home);
+  try {
+    home = decodeURIComponent(home);
+  } catch {}
+  const expanded = decoded
+    .replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, () => home)
+    .replace(/^file:\/\/(?:localhost\/)?~(?=\/|$)/i, (prefix) => `${prefix.slice(0, -1)}${home}`);
+  const m = expanded.match(/^file:\/\/(?:localhost)?(\/.*)$/is);
+  if (!m) return null;
+  return m[1].replace(/\/{2,}/g, "/");
+}
+
 function absPath(text, ctx, cwd) {
   const expanded = expandHome(text, ctx.home);
   if (/[$\u0000`]/.test(expanded)) return null;
@@ -1979,12 +2002,9 @@ function commandRule(name, args, texts, line, seg, R, ctx, state, depth, un) {
     if (infoOnly && !(runner && positionals(args, RUNNER_VALUE_FLAGS).length)) return worst(out);
     if (!runner) {
       for (const a of args) {
-        const m = !isOpt(a) && a.text.match(/^file:\/\/(?:localhost)?(\/.*)$/i);
-        if (!m) continue;
-        let path = m[1];
-        try {
-          path = decodeURIComponent(path);
-        } catch {}
+        if (isOpt(a)) continue;
+        const path = fileUrlSecretPath(a.text, ctx, state);
+        if (path === null) continue;
         const hit = isSecretWord({ text: path, glob: false, brace: false }, R, ctx, state.cwd);
         if (hit) return deny(`"${short(line)}" reads the secret file "${hit}" through a file:// URL`);
       }
