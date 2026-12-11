@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-10 (plugin 0.2.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
+State as of 2026-12-11 (plugin 0.2.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -42,6 +42,7 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #33 | Guard: ask only at gates, with switches (vflow model) | #34 |
 | #42 | Present the complete plan after planning and review (`## Context`, real repro output); landed directly on `main` as 7157548, recorded retroactively | — |
 | #40 | Guard: `downloads` switch defaults to allow (`remote` and `pipedShell` stay ask) | #49 |
+| #35 | Guard: deny secret `file://` URLs behind `$HOME`, `~`, encoding or slashes | #52 |
 | — | Docs: oh-my-pi is the next target; activation documented | #21 |
 
 What exists in `plugins/lockstep/`:
@@ -74,7 +75,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (1348 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (1371 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -84,11 +85,12 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals merged in #23; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #35, #36, #37, #39 | Guard long tail (file:// secret URLs, code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage now that #40 landed: categories remain, only the `downloads` default changed. |
+| #36, #37, #39 | Guard long tail (code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage now that #40 landed: categories remain, only the `downloads` default changed. |
 | #38 | Process: re-triage #17 and choose the next #13 dogfood issue | T1 | Do before picking #13 or #17. |
 | #41 | Reviewer re-runs the acceptance checks itself | T2 | Review process change. |
 | #13 | Dogfood and README | T2 | README and `tests/readme.test.mjs` are committed on `main`; the 0.2.0 docs refresh the Guard section. Dogfood evidence (full loop, resume after compaction) still missing; needs a new dogfood issue (#32 is superseded). |
 | #17 | Guard: remaining should-fix items from the #3 reviews | T2 | Long tail; keep false positives at zero |
+| #51 | Guard: `file://` residual escapes, `~user`, other tracked vars | T2 | Follow-up from #35; no proven read path. |
 | later | oh-my-pi support | — | Separate plan; DESIGN §12 has the research notes |
 
 Each issue on GitHub already has goal, scope, non-goals, acceptance checks and
