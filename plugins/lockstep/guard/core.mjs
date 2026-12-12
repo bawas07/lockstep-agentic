@@ -194,7 +194,7 @@ function expandHome(text, home) {
 // (#35): decode once, expand $HOME from a tracked assignment (else ctx.home)
 // and a leading ~, then collapse repeated slashes. Returns null when the
 // operand is not a file:// URL. Only the secret check sees the expanded form.
-function fileUrlSecretPath(text, ctx, state) {
+export function fileUrlSecretPath(text, ctx, state) {
   let decoded;
   try {
     decoded = decodeURIComponent(text);
@@ -2327,7 +2327,10 @@ export function decide(toolName, toolInput, rules, ctx) {
   if (R.askTools.includes(toolName)) return ask(`${toolName} is an external action; it needs the owner's approval`);
 
   if (toolName.startsWith("mcp__")) {
-    const tool = toolName.split("__").slice(2).join("_");
+    // Claude names are mcp__<server>__<tool>; omp mints mcp__<server>_<tool> (#55).
+    // Claude names keep the exact old result; omp names use the whole suffix.
+    const suffix = toolName.slice(5);
+    const tool = suffix.includes("__") ? suffix.split("__").slice(1).join("_") : suffix;
     const verb = mcpVerb(tool, R);
     const paths = [];
     for (const key of R.mcpPathKeys) {
@@ -2336,7 +2339,7 @@ export function decide(toolName, toolInput, rules, ctx) {
       else if (Array.isArray(v)) paths.push(...v.filter((x) => typeof x === "string").slice(0, 100));
     }
     for (const raw of paths) {
-      const v = raw.replace(/^file:\/\//, "");
+      const v = fileUrlSecretPath(raw, ctx) ?? raw;
       const hit = isSecretWord(plainWord(v), R, ctx, cwd);
       if (hit) return deny(`MCP tool ${toolName} targets the secret file "${hit}"`);
       if (verb) {
