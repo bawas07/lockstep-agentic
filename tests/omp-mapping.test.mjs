@@ -1,8 +1,10 @@
 // omp tool_call mapping tests (#55). Pure: mapping + decide(), no omp imports.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { decideEvent, mapToolCall, ownerApproved } from "../plugins/lockstep/omp/mapping.mjs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { decideEvent, guardContext, guardEnv, mapToolCall, ownerApproved, splitPathList } from "../plugins/lockstep/omp/mapping.mjs";
 
 const RULES = JSON.parse(readFileSync(new URL("../plugins/lockstep/guard/rules.json", import.meta.url), "utf8"));
 const CTX = { cwd: "/repo", home: "/home/u", platform: "linux", pluginRoot: "", xdgConfigHome: "/tmp/cfg" };
@@ -54,16 +56,23 @@ test("MCP: omp and Claude dialects both reach the write verb", () => {
   assert.equal(decision("mcp__github_delete_file", {}), "ask");
   assert.equal(decision("mcp__github_create_pull_request", {}), "ask");
   assert.equal(decision("mcp__slack_send_message", {}), "ask");
+  assert.equal(decision("mcp__github_createpullrequest", {}), "ask");
+  assert.equal(decision("mcp__slack_sendmessage", {}), "ask");
+  assert.equal(decision("mcp__github_deletefile", {}), "ask");
+  assert.equal(decision("mcp__srv_runcommand", {}), "ask");
   assert.equal(decision("mcp__github__create_issue", {}), "ask");
   assert.equal(decision("mcp__github_get_issue", {}), "allow");
   assert.equal(decision("mcp__github_delete_file", { path: "/repo/.env" }), "deny");
   assert.equal(decision("mcp__github_delete_file", { path: "file:///repo/.env" }), "deny");
 });
 
-test("lsp: only read-only actions pass", () => {
+test("lsp: only read-only actions pass, and their file is checked", () => {
   for (const action of ["diagnostics", "hover", "references", "symbols", "status"]) {
-    assert.equal(decision("lsp", { action }), "allow", action);
+    assert.equal(decision("lsp", { action, file: "/repo/src/a.ts" }), "allow", action);
   }
+  assert.equal(decision("lsp", { action: "hover", file: "/home/u/.ssh/config" }), "deny");
+  assert.equal(decision("lsp", { action: "hover", file: "file:///repo/.env" }), "deny");
+  assert.equal(decision("lsp", { action: "hover", file: "**/.env" }), "deny");
   for (const action of ["rename", "rename_file", "code_actions", "reload", "request"]) {
     assert.equal(decision("lsp", { action }), "ask", action);
   }
@@ -94,6 +103,54 @@ test("ownerApproved blocks without UI, on timeout, or on No", () => {
   assert.equal(ownerApproved(true, true, true), false);
   assert.equal(ownerApproved(false, true, false), false);
   assert.equal(ownerApproved(true, undefined, false), false);
+});
+
+test("glob checks the combined path+pattern scope", () => {
+  assert.equal(decision("glob", { path: "src", pattern: "**/.env" }), "deny");
+  assert.equal(decision("glob", { path: "src", pattern: "/home/u/.ssh/*" }), "deny");
+  assert.equal(decision("glob", { path: "/home/u", pattern: ".ssh/*" }), "deny");
+  assert.equal(decision("glob", { path: "/home/u/.config", pattern: "gh/hosts.yml" }), "deny");
+  assert.equal(decision("glob", { path: "src", pattern: "**/*.ts" }), "allow");
+});
+
+test("brackets do not hide a semicolon list", () => {
+  assert.equal(decision("grep", { pattern: "x", path: "[foo;/home/u/.ssh/config" }), "deny");
+  assert.equal(decision("read", { path: "[foo;/home/u/.ssh/config" }), "deny");
+  assert.equal(decision("glob", { path: "[foo;.env" }), "deny");
+  assert.equal(decision("find", { path: "src/[a;/home/u/.ssh/config" }), "deny");
+  assert.deepEqual(splitPathList("[foo;/home/u/.ssh/config"), ["[foo", "/home/u/.ssh/config"]);
+});
+
+test("a literal path with spaces stays one scope", () => {
+  const dir = mkdtempSync(join(tmpdir(), "omp-map-"));
+  writeFileSync(join(dir, "my .env notes.md"), "x");
+  const ctx = { ...CTX, cwd: dir };
+  const result = decideEvent(RULES, event("read", { path: "my .env notes.md" }), ctx).decision;
+  assert.equal(result, "allow");
+  assert.equal(decision("read", { path: "src /home/u/.ssh/*" }), "deny");
+});
+
+test("launch folder drives project switches, live cwd stays on the guard ctx", () => {
+  assert.equal(guardEnv({ HOME: "/home/u" }, "/launch", "/live").CLAUDE_PROJECT_DIR, "/launch");
+  assert.equal(guardEnv({ HOME: "/home/u" }, undefined, "/live").CLAUDE_PROJECT_DIR, "/live");
+  const ctx = guardContext({ HOME: "/home/u" }, "/live", "/fallback", "linux");
+  assert.equal(ctx.cwd, "/live");
+  assert.equal(ctx.home, "/home/u");
+  assert.equal(ctx.xdgConfigHome, "/home/u/.config");
+  const xdg = guardContext({ HOME: "/home/u", XDG_CONFIG_HOME: "/cfg" }, "/live", "/fallback", "linux");
+  assert.equal(xdg.xdgConfigHome, "/cfg");
+});
+
+test("delimited and array path lists are split and each part checked", () => {
+  assert.equal(decision("grep", { pattern: "x", path: "src;/home/u/.ssh/*" }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: "src /home/u/.ssh/*" }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: '["/repo/.env"]' }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: ["/repo/src", "/repo/.env"] }), "deny");
+  assert.equal(decision("read", { path: "src/app.ts;/home/u/.ssh/config" }), "deny");
+  assert.equal(decision("read", { path: '["/repo/.env"]' }), "deny");
+  assert.equal(decision("write", { path: "/repo/a.txt;/home/u/.aws/credentials", content: "x" }), "deny");
+  assert.deepEqual(splitPathList("*.{env,js}"), ["*.{env,js}"]);
+  assert.deepEqual(splitPathList('["/a","/b"]'), ["/a", "/b"]);
 });
 
 test("mapToolCall returns both path and glob for a search scope", () => {

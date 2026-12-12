@@ -1,4 +1,6 @@
 // omp tool_call -> decide() mapping (#55). Pure: no omp imports, node-testable.
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { decide, fileUrlSecretPath } from "../guard/core.mjs";
 
 const ALLOW_TOOLS = new Set(["ask", "todo", "wait", "goal", "web_search", "task"]);
@@ -17,18 +19,99 @@ export const LSP_READONLY_ACTIONS = new Set([
 
 const RANK = { allow: 0, ask: 1, deny: 2 };
 
+export function guardEnv(base, launchDir, cwd) {
+  return { ...base, CLAUDE_PROJECT_DIR: launchDir ?? cwd };
+}
+
+export function guardContext(env, cwd, homeFallback, platformName) {
+  const home = typeof env.HOME === "string" && env.HOME ? env.HOME : homeFallback;
+  return {
+    cwd,
+    home,
+    platform: platformName,
+    pluginRoot: "",
+    xdgConfigHome: typeof env.XDG_CONFIG_HOME === "string" && env.XDG_CONFIG_HOME ? env.XDG_CONFIG_HOME : `${home}/.config`,
+  };
+}
+
 function normalizePath(value, ctx) {
-  if (typeof value !== "string") return value;
   return fileUrlSecretPath(value, ctx) ?? value;
 }
 
-function collectEditPaths(input) {
+function splitTopLevel(text, isSeparator) {
+  const out = [];
+  let depth = 0;
+  let current = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && i + 1 < text.length) {
+      current += ch + text[++i];
+      continue;
+    }
+    // omp's splitter tracks only brace depth: commas/whitespace inside {...} stay.
+    if (ch === "{") depth++;
+    else if (ch === "}") depth = Math.max(0, depth - 1);
+    if (depth === 0 && isSeparator(ch)) {
+      if (current.trim()) out.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+}
+
+function literalExists(value, ctx) {
+  const cwd = ctx && typeof ctx.cwd === "string" ? ctx.cwd : process.cwd();
+  try {
+    return existsSync(resolve(cwd, value));
+  } catch {
+    return false;
+  }
+}
+
+// omp fans a path field out into `;` lists, JSON/real arrays, and (when the
+// whole value is not a literal path) commas/whitespace at top level. Mirror it
+// so every executed part is checked, without splitting real filenames.
+export function splitPathList(value, ctx) {
+  const out = [];
+  const add = (entry) => {
+    if (Array.isArray(entry)) {
+      for (const item of entry) add(item);
+      return;
+    }
+    if (typeof entry !== "string") return;
+    const text = entry.trim();
+    if (!text) return;
+    if (text.startsWith("[") && text.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) add(item);
+          return;
+        }
+      } catch {}
+    }
+    const semicolonParts = splitTopLevel(text, (ch) => ch === ";");
+    if (semicolonParts.length > 1) {
+      for (const part of semicolonParts) add(part);
+      return;
+    }
+    if (literalExists(text, ctx)) {
+      out.push(text);
+      return;
+    }
+    for (const part of splitTopLevel(text, (ch) => ch === "," || /\s/.test(ch))) out.push(part);
+  };
+  add(value);
+  return out;
+}
+
+function collectEditPaths(input, ctx) {
   const out = [];
   const add = (value) => {
-    if (typeof value === "string" && value) out.push(value);
-    else if (Array.isArray(value)) {
-      for (const item of value) if (typeof item === "string" && item) out.push(item);
-    }
+    for (const part of splitPathList(value, ctx)) out.push(part);
   };
   add(input.path);
   add(input._path);
@@ -43,25 +126,36 @@ function collectEditPaths(input) {
     if (typeof text !== "string") continue;
     for (const line of text.split("\n")) {
       const header = line.match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/) ?? line.match(/^\*\*\* Move to: (.+)$/);
-      if (header) add(header[1].trim());
+      if (header) add(header[1]);
     }
   }
   return out;
 }
 
-function pushEdit(calls, value, ctx) {
-  calls.push(["Edit", { file_path: normalizePath(value, ctx) }]);
-}
-
-function grepScopes(value) {
-  return typeof value === "string" && value ? [value] : [];
-}
-
 function scopeCalls(calls, value, ctx) {
-  for (const scope of grepScopes(value)) {
+  for (const scope of splitPathList(value, ctx)) {
     const path = normalizePath(scope, ctx);
     calls.push(["Grep", { path, glob: path }]);
   }
+}
+
+// omp joins every non-absolute/non-~/non-URL pattern under every base
+// (globSearchPath); check the combined scopes, not the keys separately.
+function globScopes(input) {
+  const base = typeof input.path === "string" ? input.path : undefined;
+  const pattern = typeof input.pattern === "string" ? input.pattern : undefined;
+  if (pattern === undefined) return base === undefined ? [] : splitPathList(base);
+  const patterns = pattern.split(";").map((part) => part.trim()).filter(Boolean);
+  const bases = base === undefined ? [] : base.split(";").map((part) => part.trim()).filter(Boolean);
+  if (bases.length === 0) return patterns;
+  const out = [];
+  for (const dir of bases) {
+    for (const p of patterns) {
+      const standalone = /^\//.test(p) || p.startsWith("~") || /^[a-z][a-z0-9+.-]*:\/\//i.test(p);
+      out.push(standalone ? p : `${dir.replace(/[\\/]+$/, "")}/${p}`);
+    }
+  }
+  return out;
 }
 
 export function mapToolCall(event, ctx) {
@@ -73,20 +167,29 @@ export function mapToolCall(event, ctx) {
   if (toolName === "bash") {
     calls.push(["Bash", { command: input.command }]);
   } else if (toolName === "read" || toolName === "write") {
-    if (typeof input.path !== "string" || !input.path) askReason = `${toolName} has no path to inspect`;
-    else calls.push([toolName === "read" ? "Read" : "Write", { file_path: normalizePath(input.path, ctx) }]);
+    const parts = splitPathList(input.path, ctx);
+    if (parts.length === 0) askReason = `${toolName} has no path to inspect`;
+    else for (const part of parts) calls.push([toolName === "read" ? "Read" : "Write", { file_path: normalizePath(part, ctx) }]);
   } else if (toolName === "edit" || toolName === "ast_edit") {
-    const paths = collectEditPaths(input);
+    const paths = collectEditPaths(input, ctx);
     if (paths.length === 0) askReason = `${toolName} has no path to inspect`;
-    else for (const path of paths) pushEdit(calls, path, ctx);
+    else for (const path of paths) calls.push(["Edit", { file_path: normalizePath(path, ctx) }]);
   } else if (toolName === "grep") {
     scopeCalls(calls, input.path, ctx);
   } else if (toolName === "glob") {
-    scopeCalls(calls, input.path ?? input.pattern, ctx);
+    for (const scope of globScopes(input)) scopeCalls(calls, scope, ctx);
   } else if (toolName === "find") {
     scopeCalls(calls, input.path, ctx);
   } else if (toolName === "lsp") {
-    if (!LSP_READONLY_ACTIONS.has(String(input.action))) askReason = `lsp ${String(input.action)} can write`;
+    const action = String(input.action);
+    if (!LSP_READONLY_ACTIONS.has(action)) askReason = `lsp ${action} can write`;
+    else if (typeof input.file === "string" && input.file) {
+      for (const part of splitPathList(input.file, ctx)) {
+        const path = normalizePath(part, ctx);
+        calls.push(["Read", { file_path: path }]);
+        calls.push(["Grep", { path, glob: path }]);
+      }
+    }
   } else if (toolName.startsWith("mcp__")) {
     calls.push([toolName, input]);
   } else if (ALLOW_TOOLS.has(toolName)) {

@@ -2278,14 +2278,19 @@ function splitWords(name) {
 
 const plainWord = (text) => ({ text, glob: false, brace: false });
 
-function mcpVerb(tool, R) {
+function mcpVerb(tool, R, loose = false) {
   const verbs = R.mcpWriteVerbs;
   const words = splitWords(tool);
   const hit = words.find((w) => verbs.includes(w));
   if (hit) return hit;
-  // One run-together word such as "createpullrequest": only longer verbs count,
-  // at the start or the end.
-  if (words.length === 1) return verbs.find((v) => v.length >= 5 && words[0] !== v && (words[0].startsWith(v) || words[0].endsWith(v)));
+  // Run-together words such as "createpullrequest". Claude names keep the old
+  // one-word-only rule (verbs >= 5 chars); omp's server_tool suffix is always
+  // multi-word, so every word is checked and short verbs (run, set, put) count.
+  const candidates = loose ? words : words.length === 1 ? words : [];
+  for (const word of candidates) {
+    const v = verbs.find((verb) => verb.length >= (loose ? 3 : 5) && word !== verb && (word.startsWith(verb) || word.endsWith(verb)));
+    if (v) return v;
+  }
   return null;
 }
 
@@ -2330,8 +2335,9 @@ export function decide(toolName, toolInput, rules, ctx) {
     // Claude names are mcp__<server>__<tool>; omp mints mcp__<server>_<tool> (#55).
     // Claude names keep the exact old result; omp names use the whole suffix.
     const suffix = toolName.slice(5);
-    const tool = suffix.includes("__") ? suffix.split("__").slice(1).join("_") : suffix;
-    const verb = mcpVerb(tool, R);
+    const ompDialect = !suffix.includes("__");
+    const tool = ompDialect ? suffix : suffix.split("__").slice(1).join("_");
+    const verb = mcpVerb(tool, R, ompDialect);
     const paths = [];
     for (const key of R.mcpPathKeys) {
       const v = input[key];
