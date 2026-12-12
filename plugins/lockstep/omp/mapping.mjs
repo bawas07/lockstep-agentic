@@ -62,6 +62,13 @@ function splitTopLevel(text, isSeparator) {
   return out;
 }
 
+// omp's normalizePathLikeInput strips one outer double-quote pair before
+// splitting (and normalizes every part/element); mirror it so quoted lists
+// cannot hide a secret scope (#57 item 1). Doubled pairs need both stages.
+function stripOuterQuotes(text) {
+  return text.length > 1 && text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text;
+}
+
 function literalExists(value, ctx) {
   const cwd = ctx && typeof ctx.cwd === "string" ? ctx.cwd : process.cwd();
   try {
@@ -82,7 +89,7 @@ export function splitPathList(value, ctx) {
       return;
     }
     if (typeof entry !== "string") return;
-    const text = entry.trim();
+    const text = stripOuterQuotes(stripOuterQuotes(entry.trim()).trim());
     if (!text) return;
     if (text.startsWith("[") && text.endsWith("]")) {
       try {

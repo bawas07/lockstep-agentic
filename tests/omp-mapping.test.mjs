@@ -153,6 +153,18 @@ test("delimited and array path lists are split and each part checked", () => {
   assert.deepEqual(splitPathList('["/a","/b"]'), ["/a", "/b"]);
 });
 
+test("outer double quotes are stripped at every fan-out level", () => {
+  assert.equal(decision("grep", { pattern: "x", path: '"src;/repo/.env"' }), "deny");
+  assert.equal(decision("read", { path: '"src/app.ts;/repo/.env"' }), "deny");
+  assert.equal(decision("read", { path: '"file:///repo/.env"' }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: '"/repo/.env";src' }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: ['"/repo/.env"'] }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: '""src;/repo/.env""' }), "deny");
+  assert.equal(decision("grep", { pattern: "x", path: ' " "src;/repo/.env" " ' }), "deny");
+  assert.equal(decision("read", { path: '"src/app.ts"' }), "allow");
+  assert.deepEqual(splitPathList('"src;/repo/.env"'), ["src", "/repo/.env"]);
+});
+
 test("mapToolCall returns both path and glob for a search scope", () => {
   const mapped = mapToolCall(event("grep", { pattern: "x", path: "/home/u/.ssh/*" }), CTX);
   assert.deepEqual(mapped.calls, [["Grep", { path: "/home/u/.ssh/*", glob: "/home/u/.ssh/*" }]]);
