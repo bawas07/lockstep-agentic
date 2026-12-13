@@ -72,9 +72,9 @@ unrelated questions.
    production) with the deploy command/pipeline, rollback command and
    post-deploy check.
 6. **Knowledge sink:** `none`, `wiki` or `docs`, with its path.
-7. **Agents:** Claude Code, oh-my-pi (`pi`), or both. If oh-my-pi is selected,
-   say plainly that the oh-my-pi guard and reviewer arrive in the oh-my-pi
-   phase; record the choice, do not claim it is installed.
+7. **Agents:** Claude Code, oh-my-pi (`pi`), or both. Selecting oh-my-pi runs
+   the install step below (marketplace skills, guard extension, agents from the
+   extension root); this skill installs it, it is not deferred.
 8. **Reviewer strength:** minimum effort (default `high`), forbidden model
    patterns (default `["*-flash", "*haiku*", "fast"]`) and an ordered rank
    (default `["sonnet", "opus"]`).
@@ -142,6 +142,22 @@ Show, in this order:
    changed, show the exact destination (`git rev-parse --git-path
    hooks/pre-push`) and the full
    `node "${CLAUDE_PLUGIN_ROOT}/init/managed.mjs" pre-push-script` output.
+7. When Q7 selects oh-my-pi: read the global array from
+   `omp config list --scope global --json` (`.extensions.value`) and the project
+   layer from `omp config list --scope project --json` when `.omp/config.yml`
+   sets it, then run
+   `node "${CLAUDE_PLUGIN_ROOT}/init/omp.mjs" plan --plugin-root
+   "${CLAUDE_PLUGIN_ROOT}" --home "$HOME" --global '<global JSON>' --project
+   '<project JSON, omit when absent>'`. Show: the source (git remote or plugin
+   root); `omp plugin marketplace list` and `omp plugin list --json`; the
+   `marketplace add` only when missing and the `install` only when not
+   installed; the global extensions before/after; any stale Lockstep cache
+   entry it replaces (never the current one); and the v2 AGENTS block. On a
+   first install the cache does not exist yet, so state that the post-install
+   re-run below determines the exact `omp config set` value and get approval
+   for that sequence. If `projectOverride` is true, stop and show the exact
+   project `extensions` entry the owner must add; never change global config in
+   that case.
 
 Then **stop**. The proposed next action is approving these writes.
 
@@ -162,6 +178,18 @@ In this order, showing the validator result after each config write:
    `node "${CLAUDE_PLUGIN_ROOT}/init/managed.mjs" pre-push-script` to the
    `hooks/pre-push` path and `chmod 755` it. If the status changed to `foreign`,
    stop and show the conflict instead.
+7. oh-my-pi (only when selected): run only the missing marketplace add and
+   install (`omp plugin install lockstep@lockstep-agentic --force`, or
+   `omp plugin upgrade lockstep@lockstep-agentic`, to update). Then re-run the
+   same `plan` command with the same layers. If the recomputed
+   `projectOverride` is true, stop before changing global config and show the
+   exact project `extensions` entry from the post-install `extensionDir`.
+   Otherwise run `omp config set extensions '<post-install mergedExtensions>'`,
+   then compare `omp config get extensions --json` (effective) with that merged
+   array and read `omp config list --scope project --json` for a shadowing
+   layer. This is a Bash command, not a Write; the guard does not prompt for
+   the omp config. Never remove unrelated extensions; on an upgrade only the
+   stale Lockstep cache entry is replaced.
 
 Re-read each written file, re-run both validators, and report the exact paths
 and the check results. Then give one new proposed next action.
@@ -169,8 +197,11 @@ and the check results. Then give one new proposed next action.
 ## Re-running
 
 `lockstep-init` is safe to re-run. Use the existing config, AGENTS block, user
-config and hook as the current values, show only the changes, and write after
-approval. Replacing an older `vN` managed block happens in place. Ask before
+config, hook and omp install as the current values, show only the changes, and
+write after approval. Run only the missing omp marketplace/install commands,
+recompute the plan after install, and on an upgrade replace only the stale
+Lockstep cache entry in `extensions`; keep every other entry. A no-op re-run
+lists no stale entry. Replacing an older `vN` managed block happens in place. Ask before
 removing the `.lockstep/` ignore line, and remove the pre-push hook only when
 the owner asks and its status is `lockstep`.
 
@@ -187,6 +218,8 @@ never remove other imports or lines. Refuse when the markers are malformed.
 - Malformed or duplicate managed-block markers: stop and show the file. Never
   guess which block is yours.
 - Foreign pre-push hook: leave it alone and say so.
+- Project `.omp/config.yml` sets `extensions` and does not include this install:
+  stop and show the entry to add; never edit the project config.
 - Missing `node` or the plugin root: stop and report; do not hand-write what the
   validators or helpers would have produced.
 - Bash or the helpers unavailable (a restricted `-p` or eval session): still

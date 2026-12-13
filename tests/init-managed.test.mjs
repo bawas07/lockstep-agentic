@@ -38,10 +38,12 @@ function run(args, input) {
 
 test("managedBlock has versioned markers and the activation text", () => {
   const block = managedBlock();
-  assert.match(block, /^<!-- lockstep:begin v1 -->$/m);
+  assert.match(block, /^<!-- lockstep:begin v2 -->$/m);
   assert.match(block, /^<!-- lockstep:end -->$/m);
-  assert.match(block, /load the `lockstep` skill with the Skill tool/);
+  assert.match(block, /Claude Code: the Skill tool/);
+  assert.match(block, /oh-my-pi: `\/skill:lockstep`/);
   assert.match(block, /resume, compaction, clear or fork, load the `lockstep-resume` skill/);
+  assert.match(block, /oh-my-pi: `\/skill:lockstep-resume`/);
 });
 
 test("upsert appends the block, keeps outside text and is idempotent", () => {
@@ -56,11 +58,11 @@ test("upsert appends the block, keeps outside text and is idempotent", () => {
 });
 
 test("upsert replaces an older version in place without touching the rest", () => {
-  const old = ["before", "", "<!-- lockstep:begin v2 -->", "old text", "<!-- lockstep:end -->", "", "after", ""].join("\n");
+  const old = ["before", "", "<!-- lockstep:begin v3 -->", "old text", "<!-- lockstep:end -->", "", "after", ""].join("\n");
   const updated = upsertManagedBlock(old);
-  assert.ok(updated.startsWith("before\n\n<!-- lockstep:begin v1 -->"));
+  assert.ok(updated.startsWith("before\n\n<!-- lockstep:begin v2 -->"));
   assert.ok(updated.endsWith("<!-- lockstep:end -->\n\nafter\n"));
-  assert.doesNotMatch(updated, /old text|begin v2/);
+  assert.doesNotMatch(updated, /old text|begin v3/);
   assert.equal(upsertManagedBlock(updated), updated);
 });
 
@@ -73,9 +75,9 @@ test("remove drops the block and the blank line it introduced", () => {
 });
 
 test("malformed markers throw instead of guessing", () => {
-  const beginOnly = "<!-- lockstep:begin v1 -->\n";
+  const beginOnly = "<!-- lockstep:begin v2 -->\n";
   const duplicate = `${managedBlock()}\n${managedBlock()}\n`;
-  const reversed = ["<!-- lockstep:end -->", "<!-- lockstep:begin v1 -->", ""].join("\n");
+  const reversed = ["<!-- lockstep:end -->", "<!-- lockstep:begin v2 -->", ""].join("\n");
   for (const text of [beginOnly, duplicate, reversed]) {
     assert.throws(() => upsertManagedBlock(text), ManagedBlockError);
     assert.throws(() => removeManagedBlock(text), ManagedBlockError);
@@ -84,7 +86,7 @@ test("malformed markers throw instead of guessing", () => {
 
 test("CRLF files stay CRLF", () => {
   const merged = upsertManagedBlock("hello\r\n");
-  assert.ok(merged.includes("\r\n<!-- lockstep:begin v1 -->\r\n"));
+  assert.ok(merged.includes("\r\n<!-- lockstep:begin v2 -->\r\n"));
   assert.doesNotMatch(merged, /[^\r]\n/);
   assert.equal(upsertManagedBlock(merged), merged);
   assert.equal(ensureImport("a\r\n"), "a\r\n@AGENTS.md\r\n");
@@ -173,7 +175,7 @@ test("helper CLI prints the block, the script and the hook kind", () => {
 test("helper CLI rejects malformed markers and bad usage", () =>
   withTemp((dir) => {
     const file = join(dir, "AGENTS.md");
-    writeFileSync(file, "<!-- lockstep:begin v1 -->\n");
+    writeFileSync(file, "<!-- lockstep:begin v2 -->\n");
     const malformed = run(["merge-agents", file]);
     assert.equal(malformed.status, 1);
     assert.match(malformed.stderr, /no end marker/);

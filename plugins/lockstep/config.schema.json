@@ -470,7 +470,7 @@
         },
         "pi": {
           "type": "boolean",
-          "description": "The Pi family, including oh-my-pi. Its guard and reviewer arrive in the oh-my-pi phase."
+          "description": "oh-my-pi (the supported second runtime). lockstep-init installs its skills, guard extension, agents and activation block."
         }
       }
     }

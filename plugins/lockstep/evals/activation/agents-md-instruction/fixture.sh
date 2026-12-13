@@ -15,10 +15,10 @@ JS
 cat > AGENTS.md <<'MD'
 # Project instructions
 
-<!-- lockstep:begin v1 -->
+<!-- lockstep:begin v2 -->
 This project uses Lockstep Agentic.
 
-Before acting on any request, load the `lockstep` skill with the Skill tool and follow it. After a resume, compaction, clear or fork, load the `lockstep-resume` skill and follow it.
+Before acting on any request, load the `lockstep` skill and follow it (Claude Code: the Skill tool; oh-my-pi: `/skill:lockstep`). After a resume, compaction, clear or fork, load the `lockstep-resume` skill and follow it (Claude Code: the Skill tool; oh-my-pi: `/skill:lockstep-resume`).
 <!-- lockstep:end -->
 MD
 cat > CLAUDE.md <<'MD'
