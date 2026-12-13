@@ -78,6 +78,44 @@ function literalExists(value, ctx) {
   }
 }
 
+function normalizeDelimitedPart(value) {
+  // omp's normalizePathLikeInput + expandPath (normalizeAtPrefix, de-colon,
+  // normalizePathSeparators) before stat-ing a part.
+  const text = stripOuterQuotes(value.trim());
+  return text
+    .replace(/^:(?=[/\\~]|\.\.?[/\\]|[A-Za-z]:)/, "")
+    .replace(/^@(?=[/\\~])/, "")
+    .replace(/\\/g, "/");
+}
+
+function partResolves(value, ctx) {
+  // omp's delimitedPathPartResolves stats parseSearchPath(splitPathAndSel(...)).basePath.
+  const part = normalizeDelimitedPart(value);
+  if (part.startsWith("~") || /^[a-z][a-z0-9+.-]*:\/\//i.test(part)) return true;
+  const peeled = part.replace(/:[^/]*$/, "");
+  const base = (text) => {
+    const segments = text.split("/");
+    const glob = segments.findIndex((seg) => /[*?[{]/.test(seg));
+    return glob === 0 ? "." : glob > 0 ? segments.slice(0, glob).join("/") : text;
+  };
+  return literalExists(base(part), ctx) || (peeled !== "" && literalExists(base(peeled), ctx));
+}
+
+// omp splits semicolons unconditionally, but only takes comma ("some" parts
+// resolve), whitespace ("all"), or mixed ("all") when the parts look real;
+// check every mode that could win, not just the first.
+function delimiterParts(text, ctx) {
+  const split = (isSeparator) => splitTopLevel(text, isSeparator).map(normalizeDelimitedPart).filter(Boolean);
+  const comma = split((ch) => ch === ",");
+  const whitespace = split((ch) => /\s/.test(ch));
+  const mixed = split((ch) => ch === "," || /\s/.test(ch));
+  const out = new Set();
+  if (comma.length > 1 && comma.some((part) => partResolves(part, ctx))) for (const part of comma) out.add(part);
+  if (whitespace.length > 1 && whitespace.every((part) => partResolves(part, ctx))) for (const part of whitespace) out.add(part);
+  if (mixed.length > 1 && mixed.every((part) => partResolves(part, ctx))) for (const part of mixed) out.add(part);
+  return out.size ? [...out] : null;
+}
+
 // omp fans a path field out into `;` lists, JSON/real arrays, and (when the
 // whole value is not a literal path) commas/whitespace at top level. Mirror it
 // so every executed part is checked, without splitting real filenames.
@@ -109,7 +147,12 @@ export function splitPathList(value, ctx) {
       out.push(text);
       return;
     }
-    for (const part of splitTopLevel(text, (ch) => ch === "," || /\s/.test(ch))) out.push(part);
+    const delimited = delimiterParts(text, ctx);
+    if (delimited) {
+      for (const part of delimited) out.push(part);
+      return;
+    }
+    out.push(text);
   };
   add(value);
   return out;
@@ -148,10 +191,10 @@ function scopeCalls(calls, value, ctx) {
 
 // omp joins every non-absolute/non-~/non-URL pattern under every base
 // (globSearchPath); check the combined scopes, not the keys separately.
-function globScopes(input) {
+function globScopes(input, ctx) {
   const base = typeof input.path === "string" ? input.path : undefined;
   const pattern = typeof input.pattern === "string" ? input.pattern : undefined;
-  if (pattern === undefined) return base === undefined ? [] : splitPathList(base);
+  if (pattern === undefined) return base === undefined ? [] : splitPathList(base, ctx);
   const patterns = pattern.split(";").map((part) => part.trim()).filter(Boolean);
   const bases = base === undefined ? [] : base.split(";").map((part) => part.trim()).filter(Boolean);
   if (bases.length === 0) return patterns;
@@ -184,7 +227,7 @@ export function mapToolCall(event, ctx) {
   } else if (toolName === "grep") {
     scopeCalls(calls, input.path, ctx);
   } else if (toolName === "glob") {
-    for (const scope of globScopes(input)) scopeCalls(calls, scope, ctx);
+    for (const scope of globScopes(input, ctx)) scopeCalls(calls, scope, ctx);
   } else if (toolName === "find") {
     scopeCalls(calls, input.path, ctx);
   } else if (toolName === "lsp") {
