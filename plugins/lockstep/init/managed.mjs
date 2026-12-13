@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const BLOCK_VERSION = 1;
+export const BLOCK_VERSION = 2;
 export const BEGIN_RE = /^<!-- lockstep:begin v(\d+) -->[ \t]*(?=\r?$)/gm;
 export const END_LINE = "<!-- lockstep:end -->";
 export const END_RE = /^<!-- lockstep:end -->[ \t]*(?=\r?$)/gm;
@@ -32,7 +32,7 @@ export function managedBlock(version = BLOCK_VERSION, newline = "\n") {
     `<!-- lockstep:begin v${version} -->`,
     "This project uses Lockstep Agentic.",
     "",
-    `Before acting on any request, load the \`lockstep\` skill with the Skill tool and follow it. After a resume, compaction, clear or fork, load the \`lockstep-resume\` skill and follow it.`,
+    "Before acting on any request, load the `lockstep` skill and follow it (Claude Code: the Skill tool; oh-my-pi: `/skill:lockstep`). After a resume, compaction, clear or fork, load the `lockstep-resume` skill and follow it (Claude Code: the Skill tool; oh-my-pi: `/skill:lockstep-resume`).",
     END_LINE,
   ].join(newline);
 }
