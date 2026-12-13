@@ -50,12 +50,20 @@ Create `.lockstep/reviews/<issue>/` and write:
 
 ## 3. Launch
 
-Run a fresh `Agent` with `subagent_type: "lockstep:lockstep-reviewer"` and give
-it the brief and diff paths only. Choose the model from `.lockstep/config.json`
-`review.rank` (first not matching `review.forbidden`); the Agent tool takes a
-`model`. There is no verified `effort` parameter: record
-`effort: model default (not settable)` in the report, and if that is below
-`review.minEffort`, ask the owner before treating the review as passed.
+Launch a fresh reviewer with the brief, diff and file paths only.
+
+- **Claude Code:** `Agent` with `subagent_type: "lockstep:lockstep-reviewer"`.
+  Choose the model from `.lockstep/config.json` `review.rank` (first not matching
+  `review.forbidden`); the Agent tool takes a `model`. There is no verified
+  `effort` parameter: record `effort: model default (not settable)` in the
+  report, and if that is below `review.minEffort`, ask the owner before treating
+  the review as passed.
+- **oh-my-pi:** `task({agent: "lockstep-reviewer", task: "<brief, diff and file
+  paths>", solutionSpace: "one read-only review of the implementation; findings
+  only", blocking: true})`. The agent's model role is `@slow` with
+  `thinkingLevel: high`; record both. Never pass the namespaced Claude name as
+  `agent`.
+- If neither launcher exists, stop and ask the owner.
 
 - T1: one general lens.
 - T2: one reviewer with the risk lenses relevant to the diff (security, edge

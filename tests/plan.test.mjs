@@ -47,9 +47,12 @@ test("the plan skill writes only the draft plan and covers every section", () =>
 test("the plan skill launches a fresh critic with artifact paths and never skips", () => {
   assert.match(SKILL, /subagent_type: "lockstep:lockstep-critic"/);
   assert.match(SKILL, /only artifact paths/i);
-  assert.match(SKILL, /No conversation/i);
+  assert.match(SKILL, /No\s+conversation/i);
   assert.match(SKILL, /do not\s+skip to approval/i);
   assert.match(SKILL, /Proposed next action:/);
+  assert.match(SKILL, /The literal label must\s+appear nowhere else/);
+  assert.match(SKILL, /the next-action line/);
+  assert.match(SKILL, /no model from `review\.rank` qualifies/);
   assert.match(SKILL, /scope, approach, dependency or API change/i);
 });
 

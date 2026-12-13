@@ -18,7 +18,9 @@ owner. Request: $ARGUMENTS
    it; do not present the plan for approval with the critique skipped.
 3. A later change to scope, approach, dependency or API contract goes back to
    the owner.
-4. End with exactly one `Proposed next action:` line.
+4. End with exactly one `Proposed next action:` line. The literal label must
+   appear nowhere else: never quote it in the plan body, a check or the status
+   line — write `the next-action line` there instead.
 
 ## 1. Load
 
@@ -56,16 +58,22 @@ This draft write is state, not building: no approval is needed for it.
 
 ## 3. Critique
 
-Launch a fresh `Agent` with
-`subagent_type: "lockstep:lockstep-critic"`. Use a strong model and high effort
-from `.lockstep/config.json` `review` (`minEffort`, `forbidden`, `rank`). Give it
-**only artifact paths**: the plan path, the issue path or reference, the tier,
-and the file paths the plan touches. No conversation, no author's explanation,
-no earlier critique.
+Launch a fresh critic with **only artifact paths**: the plan path, the issue
+path or reference, the tier, and the file paths the plan touches. No
+conversation, no author's explanation, no earlier critique.
 
-If the Agent tool cannot set a model or no available model qualifies, say so and
-end with a proposed next action asking the owner to arrange the critique. Do not
-skip to approval.
+- **Claude Code:** `Agent` with `subagent_type: "lockstep:lockstep-critic"`.
+  Choose the model from `.lockstep/config.json` `review` (`rank`, `forbidden`,
+  `minEffort`). There is no verified `effort` parameter: record
+  `effort: model default (not settable)`.
+- **oh-my-pi:** `task({agent: "lockstep-critic", task: "<artifact paths and
+  instructions>", solutionSpace: "one read-only critique of the plan artifact;
+  findings only", blocking: true})`. The agent's model role is `@slow` with
+  `thinkingLevel: high`; record both. Never pass the namespaced Claude name as
+  `agent`.
+- If neither launcher exists, or no model from `review.rank` qualifies, say so
+  and end with a proposed next action asking the owner to arrange the critique.
+  Do not skip to approval.
 
 ## 4. Revise
 
