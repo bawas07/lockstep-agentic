@@ -44,7 +44,7 @@ test("the review skill writes brief, diff and report under .lockstep/reviews", (
 
 test("the review skill launches a fresh read-only reviewer with artifacts only", () => {
   assert.match(SKILL, /subagent_type: "lockstep:lockstep-reviewer"/);
-  assert.match(SKILL, /brief and diff paths only/);
+  assert.match(SKILL, /brief, diff and file paths only/);
   assert.match(SKILL, /Fresh subagent/);
   assert.match(SKILL, /T3: two fresh reviewers/);
   assert.match(SKILL, /effort: model default \(not settable\)/);
