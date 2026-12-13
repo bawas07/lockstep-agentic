@@ -1,7 +1,7 @@
 // omp tool_call mapping tests (#55). Pure: mapping + decide(), no omp imports.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decideEvent, guardContext, guardEnv, mapToolCall, ownerApproved, splitPathList } from "../plugins/lockstep/omp/mapping.mjs";
@@ -124,10 +124,15 @@ test("brackets do not hide a semicolon list", () => {
 test("a literal path with spaces stays one scope", () => {
   const dir = mkdtempSync(join(tmpdir(), "omp-map-"));
   writeFileSync(join(dir, "my .env notes.md"), "x");
+  mkdirSync(join(dir, "src"));
+  const secret = join(dir, ".env");
+  writeFileSync(secret, "x");
   const ctx = { ...CTX, cwd: dir };
-  const result = decideEvent(RULES, event("read", { path: "my .env notes.md" }), ctx).decision;
-  assert.equal(result, "allow");
-  assert.equal(decision("read", { path: "src /home/u/.ssh/*" }), "deny");
+  assert.equal(decideEvent(RULES, event("read", { path: "my .env notes.md" }), ctx).decision, "allow");
+  assert.equal(decideEvent(RULES, event("glob", { path: "my .env notes.md" }), ctx).decision, "allow");
+  assert.equal(decideEvent(RULES, event("write", { path: "new .env notes.md", content: "x" }), ctx).decision, "allow");
+  assert.equal(decideEvent(RULES, event("read", { path: `src ${secret}` }), ctx).decision, "deny");
+  assert.equal(decideEvent(RULES, event("glob", { path: `src ${secret}` }), ctx).decision, "deny");
 });
 
 test("launch folder drives project switches, live cwd stays on the guard ctx", () => {
@@ -143,7 +148,6 @@ test("launch folder drives project switches, live cwd stays on the guard ctx", (
 
 test("delimited and array path lists are split and each part checked", () => {
   assert.equal(decision("grep", { pattern: "x", path: "src;/home/u/.ssh/*" }), "deny");
-  assert.equal(decision("grep", { pattern: "x", path: "src /home/u/.ssh/*" }), "deny");
   assert.equal(decision("grep", { pattern: "x", path: '["/repo/.env"]' }), "deny");
   assert.equal(decision("grep", { pattern: "x", path: ["/repo/src", "/repo/.env"] }), "deny");
   assert.equal(decision("read", { path: "src/app.ts;/home/u/.ssh/config" }), "deny");
@@ -151,6 +155,33 @@ test("delimited and array path lists are split and each part checked", () => {
   assert.equal(decision("write", { path: "/repo/a.txt;/home/u/.aws/credentials", content: "x" }), "deny");
   assert.deepEqual(splitPathList("*.{env,js}"), ["*.{env,js}"]);
   assert.deepEqual(splitPathList('["/a","/b"]'), ["/a", "/b"]);
+});
+
+test("selector, backslash and @-prefixed parts still resolve and fan out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "omp-sel-"));
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, ".env"), "x");
+  writeFileSync(join(dir, "src/app.ts"), "x");
+  writeFileSync(join(dir, "src/x.ts"), "x");
+  const ctx = { ...CTX, cwd: dir };
+  const cases = [
+    ".env src/app.ts:1-20",
+    '".env src/app.ts:1-20"',
+    ".env src\\app.ts",
+    `.env "@${join(dir, "src/app.ts")}"`,
+    ".env src/*.ts:1-5,10-20",
+    ".env src/app.ts:1-30,:-30",
+  ];
+  for (const path of cases) {
+    assert.equal(decideEvent(RULES, event("read", { path }), ctx).decision, "deny", path);
+  }
+});
+
+test("a literal name containing delimiter parts wins over fan-out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "omp-lit-"));
+  for (const name of ["a .env b", "a", ".env", "b"]) writeFileSync(join(dir, name), "x");
+  const ctx = { ...CTX, cwd: dir };
+  assert.equal(decideEvent(RULES, event("read", { path: "a .env b" }), ctx).decision, "allow");
 });
 
 test("outer double quotes are stripped at every fan-out level", () => {
