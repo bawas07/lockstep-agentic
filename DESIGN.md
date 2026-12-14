@@ -1,6 +1,6 @@
 # Lockstep Agentic design
 
-Status: pre-1.0. The Claude Code plugin is shipped (0.2.0); oh-my-pi support is next.
+Status: pre-1.0. The Claude Code plugin and oh-my-pi support are shipped (0.3.0).
 
 **Lockstep Agentic** is a workflow for building software with coding
 agents. The human directs and approves; the agent plans, builds, reviews,
@@ -343,9 +343,10 @@ Questions, in order:
 5. **Deploy** per component: none, or environments (staging, production),
    deploy command or pipeline, rollback command, post-deploy check.
 6. **Knowledge sink**: none, wiki path, or docs path.
-7. **Agents**: Claude Code, oh-my-pi, or both. Claude Code installs the guard and
-   reviewer now; oh-my-pi records the choice and gets its guard and reviewer in
-   the oh-my-pi phase.
+7. **Agents**: Claude Code, oh-my-pi, or both. The Claude Code plugin is
+   installed separately (`/plugin marketplace add` + `/plugin install` in the
+   README); selecting oh-my-pi makes `lockstep-init` install the marketplace
+   skills, the guard extension and the agents.
 8. **Reviewer strength**: which models count as strong enough to review.
 
 ### 6.2 Files
@@ -836,9 +837,8 @@ Build has no skill of its own: the rules in `lockstep` and 4.3 govern it.
 
 ## 10. Supported agents and packaging
 
-Build order: **Claude Code first**, then **oh-my-pi (`omp`)** once the items in
-section 12 are confirmed (owner decision 2026-12-05: oh-my-pi instead of plain
-Pi).
+Both runtimes are shipped: **Claude Code** first and **oh-my-pi (`omp`)** since
+0.3.0 (owner decision 2026-12-05: oh-my-pi instead of plain Pi).
 
 - **Activation** (#19): in a project initialised with `lockstep-init`, a
   SessionStart hook tells the agent to load the `lockstep` skill on startup,
@@ -850,9 +850,12 @@ Pi).
   `@AGENTS.md` line in `CLAUDE.md` as a fallback for every agent.
 - **Claude Code**: a plugin (marketplace in this repo) with skills, agents and
   the `PreToolUse` guard.
-- **oh-my-pi**: the same `SKILL.md` files (oh-my-pi reads `.claude/` and
-  `.agents/` skills), an oh-my-pi extension for the guard and for session-start
-  activation, and a reviewer definition for its built-in `task` subagents.
+- **oh-my-pi**: skills from the Claude-plugin marketplace (unqualified names,
+  `${CLAUDE_PLUGIN_ROOT}` substituted in-session); the guard as a directory
+  extension (`<cache>/omp`, fail-closed mapping); the two agents from
+  `<cache>/omp/agents` (`@slow`, `thinkingLevel: high`, `blocking: true`); and
+  activation through the AGENTS.md block v2 (`/skill:lockstep`,
+  `/skill:lockstep-resume`).
 - Other agents (Codex, Cursor, OpenCode) are out of scope for now; the skill
   format keeps them possible later.
 
@@ -875,14 +878,14 @@ lockstep-agentic/
     config.schema.json
     guard/{rules.json,core.mjs,config.mjs,hook.mjs,hook-lib.mjs,worker.mjs}
     hooks/{hooks.json,session-start.mjs}
-    init/managed.mjs
+    init/{managed.mjs,omp.mjs}
+    omp/{extension.ts,runtime.mjs,mapping.mjs,package.json}
+    omp/agents/{lockstep-critic,lockstep-reviewer}.md
     git/pre-push
     evals/<group>/<case>/        case.yaml, prompt.md, fixture.sh, graders/
 ```
 
-Planned, not built: `trackers/{asana,jira}.md`, and for oh-my-pi
-`omp/extension.ts` (guard and activation) and `omp/agents/` (reviewer
-definitions).
+Not built: the Asana and Jira tracker adapters (`trackers/{asana,jira}.md`).
 
 ## 11. Out of scope
 
@@ -893,35 +896,44 @@ definitions).
 - An installer CLI as large as vflow's. Setup is `lockstep-init` plus the
   plugin or skill install.
 
-## 12. Notes for the oh-my-pi phase
+## 12. oh-my-pi (`omp`) support
 
-Checked 2026-12-04 on Pi 1.6.0 (`@earendil-works/pi-coding-agent`) and the
-oh-my-pi README (`can1357/oh-my-pi`, command `omp`, a fork of Pi). Claude Code
-is built first; the next target is oh-my-pi, not plain Pi (owner decision
-2026-12-05). The Pi notes stay because oh-my-pi is a fork of Pi and the owner's
-existing Pi packages may be ported.
+Shipped in 0.3.0; behaviour verified on omp 19.4.7 (owner decision 2026-12-05:
+oh-my-pi, not plain Pi; the older Pi notes stay only as history — omp is a Pi
+fork and skills follow the Agent Skills spec).
 
-- **Skills carry over.** Pi implements the Agent Skills spec and reads
-  `.agents/skills/` and `~/.agents/skills/`. oh-my-pi also reads `.claude/`
-  skills and `.agents/`. The same `SKILL.md` files can serve all three.
-- **Distribution.** A Pi package (`package.json` with a `pi` key for
-  extensions and skills) installs with `pi install git:github.com/<owner>/<repo>`.
-- **Guard.** A Pi extension can block a call: `pi.on("tool_call", ...)`
-  returning `{ block: true, reason }`, and can ask with `ctx.ui.confirm()`.
-  oh-my-pi extensions are TypeScript too but its API has diverged from Pi, so
-  the shared rules file needs a separate thin adapter per agent.
-- **Reviewer on Pi.** Pi has no built-in subagents. A fresh read-only reviewer
-  can run as a separate process:
-  `pi --print --no-session --tools read,grep,find,ls --model <m> --thinking high`.
-  oh-my-pi has a built-in `task` tool for subagents and model roles.
-- **Owner's existing Pi packages** that overlap and may be reused or
-  integrated: `bawas07/pi-command-guard` (dangerous-command and protected-file
-  guard), `bawas07/pi-summoner` (plan/craft modes, Scout/Crafter/Gatekeeper
-  agents, plan checkpoint), `bawas07/pi-wiki` (the wiki knowledge sink).
-
-Still to confirm in that phase: oh-my-pi's extension API for blocking tool
-calls, and whether Lockstep should depend on pi-summoner or ship its own
-reviewer runner.
+- **Install.** `lockstep-init` adds the Claude-plugin marketplace
+  (`omp plugin marketplace add bawas07/lockstep-agentic`), installs
+  `lockstep@lockstep-agentic`, merges `<cache>/omp` into the global
+  `extensions`, and refuses when a project `.omp/config.yml` shadows
+  `extensions`. Skills land unqualified; `${CLAUDE_PLUGIN_ROOT}` /
+  `${OMP_PLUGIN_ROOT}` substitute in-session. Local development can run
+  `omp -e <plugin>/omp --plugin-dir <plugin>`; `-e <file>` is not a valid root.
+- **Guard.** `omp/extension.ts` + `runtime.mjs` map tool calls onto the shared
+  `decide()` core (`mapping.mjs`): fail-closed mapping for bash/read/write/edit/
+  ast_edit/grep/glob/find/lsp/MCP, path/glob fan-out, `file://` normalization,
+  `xdgConfigHome`, and unmapped tools asking. Deny blocks; ask confirms (block
+  on No, timeout or no UI); errors block. Subagent (`task`) calls re-enter the
+  guard, proven by a paid smoke.
+- **Agents.** `omp/agents/lockstep-{critic,reviewer}.md` use read-only tools
+  (`read/grep/glob/find`), `model: ["@slow"]` (resolved to
+  `opencode-go/hy4:high`), `thinkingLevel: high`, `blocking: true`.
+  `lockstep-plan` and `lockstep-review` launch them with omp `task`; Claude
+  keeps the `Agent` path.
+- **Activation.** The managed AGENTS.md block v2 names both runtimes: Claude
+  Code uses the Skill tool, oh-my-pi `/skill:lockstep` (and
+  `/skill:lockstep-resume`).
+- **Limitations.** Installed-plugin/omp-root integrity is a follow-up (#45
+  territory; `pluginRoot` is empty for omp). The cache path is versioned, so
+  re-run `lockstep-init` after an upgrade. The CLI `omp read skill://…` does not
+  substitute the plugin root (the session does). Internal URIs are an unguarded
+  read path (same class as Claude). Headless (`-p`) `ask` becomes a block.
+  `ctx.ui.confirm({timeout})` returns Yes on timeout, so the adapter sets
+  `onTimeout` and blocks.
+- **Evidence.** Guard mapping/unit tests, `tests/omp-install.test.mjs`,
+  `tests/omp-agents.test.mjs`, free isolated-HOME probes, paid plan/review evals
+  (1.00 each) and two paid omp smokes. No omp activation eval or omp eval suite
+  has run.
 
 ## 13. Open questions for the owner
 
