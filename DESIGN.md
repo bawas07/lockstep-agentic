@@ -898,17 +898,23 @@ Not built: the Asana and Jira tracker adapters (`trackers/{asana,jira}.md`).
 
 ## 12. oh-my-pi (`omp`) support
 
-Shipped in 0.3.0; behaviour verified on omp 19.4.7 (owner decision 2026-12-05:
+Shipped in 0.3.0; project-scoped install added in 0.4.0. Behaviour verified on
+omp 19.4.7 (owner decision 2026-12-05:
 oh-my-pi, not plain Pi; the older Pi notes stay only as history — omp is a Pi
 fork and skills follow the Agent Skills spec).
 
-- **Install.** `lockstep-init` adds the Claude-plugin marketplace
-  (`omp plugin marketplace add bawas07/lockstep-agentic`), installs
-  `lockstep@lockstep-agentic`, merges `<cache>/omp` into the global
-  `extensions`, and refuses when a project `.omp/config.yml` shadows
-  `extensions`. Skills land unqualified; `${CLAUDE_PLUGIN_ROOT}` /
-  `${OMP_PLUGIN_ROOT}` substitute in-session. Local development can run
-  `omp -e <plugin>/omp --plugin-dir <plugin>`; `-e <file>` is not a valid root.
+- **Install.** `lockstep-init` asks user scope (all projects) or project scope
+  (this project only). Both add the Claude-plugin marketplace
+  (`omp plugin marketplace add bawas07/lockstep-agentic`) and install
+  `lockstep@lockstep-agentic` (user default; `--scope=project` for one project).
+  User scope merges `<cache>/omp` into the global `extensions` and refuses when
+  a project `.omp/config.yml` shadows it. Project scope writes the project
+  `.omp/config.yml` `extensions` list (global non-Lockstep entries, the project
+  layer, then the project install's `omp/` root) and ignores `.omp/plugins/`;
+  the global config is untouched. Skills land unqualified;
+  `${CLAUDE_PLUGIN_ROOT}` / `${OMP_PLUGIN_ROOT}` substitute in-session. Local
+  development can run `omp -e <plugin>/omp --plugin-dir <plugin>`; `-e <file>`
+  is not a valid root.
 - **Guard.** `omp/extension.ts` + `runtime.mjs` map tool calls onto the shared
   `decide()` core (`mapping.mjs`): fail-closed mapping for bash/read/write/edit/
   ast_edit/grep/glob/find/lsp/MCP, path/glob fan-out, `file://` normalization,

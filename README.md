@@ -51,6 +51,23 @@ It then registers the guard extension in `~/.omp/agent/config.yml` and refuses
 when a project `.omp/config.yml` shadows `extensions`. Local development can use
 `omp -e <repo>/plugins/lockstep/omp --plugin-dir <repo>/plugins/lockstep`.
 
+For one project only, select "this project only" in `lockstep-init` (or run the
+equivalent commands):
+
+```sh
+cd /path/to/project
+omp plugin marketplace add bawas07/lockstep-agentic
+omp plugin install lockstep@lockstep-agentic --scope=project
+```
+
+Init then writes the project `.lockstep/config.json`, the `AGENTS.md` block,
+`.omp/config.yml` `extensions` (pointing at the project install's `omp/` root)
+and `.omp/plugins/` in `.gitignore`; the global config is untouched. The
+marketplace catalog entry itself is user-level (`~/.omp/marketplaces.json`).
+The extension path contains the versioned user cache, so it is machine-local:
+do not commit `.omp/config.yml` in a shared project (keep it in
+`git rev-parse --git-path info/exclude`), and re-run init after an upgrade. Skills, guard and agents load only when omp starts in that project.
+
 ## Start a project
 
 In the project you want to manage:

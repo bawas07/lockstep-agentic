@@ -11,9 +11,11 @@ import {
   cacheSkillNames,
   installedCache,
   isOurCacheEntry,
+  mergeConfigExtensions,
   mergeExtensions,
   plan,
   pluginSource,
+  projectInstalledPlugin,
 } from "../plugins/lockstep/init/omp.mjs";
 
 const HELPER = new URL("../plugins/lockstep/init/omp.mjs", import.meta.url).pathname;
@@ -126,6 +128,13 @@ test("init, schema and the activation fixture name the v2 omp install", () => {
     "--global",
     "--project",
     "omp config set extensions",
+    "--scope=project",
+    "merge-config-extensions",
+    "this project only",
+    "post-install",
+    "same layers",
+    "info/exclude",
+    "config list --scope global",
     "post-install",
     "omp plugin marketplace list",
     "omp plugin list --json",
@@ -150,4 +159,118 @@ test("init, schema and the activation fixture name the v2 omp install", () => {
   assert.equal(promptText, body);
   const fixture = readFileSync(join(root, "evals/activation/agents-md-instruction/fixture.sh"), "utf8");
   assert.ok(fixture.includes(`<!-- lockstep:begin v2 -->\n${body}\n<!-- lockstep:end -->`));
+});
+
+test("projectInstalledPlugin reads only the project-scoped entry", () => {
+  const root = mkdtempSync(join(tmpdir(), "omp-project-"));
+  const dir = join(root, ".omp", "plugins");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "installed_plugins.json"), JSON.stringify({
+    version: 2,
+    plugins: {
+      "lockstep@lockstep-agentic": [
+        { scope: "user", installPath: "/user/cache", version: "0.3.0" },
+        { scope: "project", installPath: "/project/cache", version: "0.4.0" },
+      ],
+    },
+  }));
+  assert.deepEqual(projectInstalledPlugin(root), { scope: "project", installPath: "/project/cache", version: "0.4.0" });
+  assert.equal(projectInstalledPlugin(mkdtempSync(join(tmpdir(), "omp-none-"))), null);
+
+  const user = mkdtempSync(join(tmpdir(), "omp-user-only-"));
+  mkdirSync(join(user, ".omp", "plugins"), { recursive: true });
+  writeFileSync(join(user, ".omp", "plugins", "installed_plugins.json"), JSON.stringify({
+    plugins: { "lockstep@lockstep-agentic": [{ scope: "user", installPath: "/user/cache", version: "0.4.0" }] },
+  }));
+  assert.equal(projectInstalledPlugin(user), null);
+
+  const disabled = mkdtempSync(join(tmpdir(), "omp-disabled-"));
+  mkdirSync(join(disabled, ".omp", "plugins"), { recursive: true });
+  writeFileSync(join(disabled, ".omp", "plugins", "installed_plugins.json"), JSON.stringify({
+    plugins: { "lockstep@lockstep-agentic": [{ scope: "project", enabled: false, installPath: "/off" }] },
+  }));
+  assert.equal(projectInstalledPlugin(disabled), null);
+});
+
+test("project plan merges global others and the project layer, dropping stale Lockstep entries", () => {
+  const root = mkdtempSync(join(tmpdir(), "omp-project-plan-"));
+  const cache = join(root, "cache", "lockstep-agentic___lockstep___0.4.0");
+  mkdirSync(join(cache, "skills", "lockstep"), { recursive: true });
+  writeFileSync(join(cache, "skills", "lockstep", "SKILL.md"), "x");
+  mkdirSync(join(cache, "omp"), { recursive: true });
+  mkdirSync(join(root, ".omp", "plugins"), { recursive: true });
+  writeFileSync(join(root, ".omp", "plugins", "installed_plugins.json"), JSON.stringify({
+    plugins: { "lockstep@lockstep-agentic": [{ scope: "project", installPath: cache, version: "0.4.0" }] },
+  }));
+  const extensionDir = join(cache, "omp");
+  const result = plan({
+    pluginRoot: "/repo",
+    home: root,
+    global: JSON.stringify(["/other", STALE]),
+    project: JSON.stringify(["/project", STALE]),
+    scope: "project",
+    projectRoot: root,
+  });
+  assert.equal(result.mode, "project");
+  assert.equal(result.extensionDir, extensionDir);
+  assert.deepEqual(result.mergedProjectExtensions, ["/other", "/project", extensionDir]);
+  assert.deepEqual(result.removedExtensions, [STALE]);
+  assert.deepEqual(result.skills, ["lockstep"]);
+  assert.equal(result.projectConfigPath, join(root, ".omp", "config.yml"));
+});
+
+test("project plan after an upgrade replaces only the stale Lockstep entry", () => {
+  const root = mkdtempSync(join(tmpdir(), "omp-project-upgrade-"));
+  const cache = join(root, "cache", "lockstep-agentic___lockstep___0.5.0");
+  mkdirSync(join(cache, "skills", "lockstep"), { recursive: true });
+  writeFileSync(join(cache, "skills", "lockstep", "SKILL.md"), "x");
+  mkdirSync(join(cache, "omp"), { recursive: true });
+  mkdirSync(join(root, ".omp", "plugins"), { recursive: true });
+  writeFileSync(join(root, ".omp", "plugins", "installed_plugins.json"), JSON.stringify({
+    plugins: { "lockstep@lockstep-agentic": [{ scope: "project", installPath: cache, version: "0.5.0" }] },
+  }));
+  const stale = "/home/u/.omp/plugins/cache/plugins/lockstep-agentic___lockstep___0.4.0/omp";
+  const result = plan({
+    pluginRoot: "/repo",
+    home: root,
+    global: JSON.stringify(["/global", stale]),
+    project: JSON.stringify(["/foreign", stale]),
+    scope: "project",
+    projectRoot: root,
+  });
+  assert.deepEqual(result.mergedProjectExtensions, ["/global", "/foreign", join(cache, "omp")]);
+  assert.deepEqual(result.removedExtensions, [stale]);
+});
+
+test("project plan without an install reports no extension and no merged list", () => {
+  const root = mkdtempSync(join(tmpdir(), "omp-project-fresh-"));
+  const result = plan({ pluginRoot: "/repo", home: root, global: "[]", project: undefined, scope: "project", projectRoot: root });
+  assert.equal(result.extensionDir, null);
+  assert.equal(result.mergedProjectExtensions, null);
+  assert.deepEqual(result.skills, []);
+});
+
+test("mergeConfigExtensions inserts, replaces and preserves the rest", () => {
+  assert.equal(mergeConfigExtensions("", ["a"]), 'extensions:\n  - "a"\n');
+  assert.equal(
+    mergeConfigExtensions("model: x\nextensions:\n  - old\nproviders: []\n", ["a", "b"]),
+    'model: x\nextensions:\n  - "a"\n  - "b"\nproviders: []\n',
+  );
+  assert.equal(mergeConfigExtensions('extensions: ["old"]\nmodel: x\n', ["a"]), 'extensions:\n  - "a"\nmodel: x\n');
+  assert.equal(mergeConfigExtensions("model: x\r\n", ["a"]), 'model: x\r\nextensions:\r\n  - "a"\r\n');
+  assert.throws(() => mergeConfigExtensions("extensions: old\n", ["a"]), /inline JSON array/);
+});
+
+test("helper CLI plans a project and merges the project config", () => {
+  const root = mkdtempSync(join(tmpdir(), "omp-cli-project-"));
+  const out = spawnSync(process.execPath, [HELPER, "plan", "--scope", "project", "--project-root", root, "--plugin-root", "/repo", "--global", "[]"], { encoding: "utf8" });
+  assert.equal(out.status, 0);
+  assert.equal(JSON.parse(out.stdout).mode, "project");
+  const merged = spawnSync(process.execPath, [HELPER, "merge-config-extensions", join(root, "missing.yml"), JSON.stringify(["/x"])], { encoding: "utf8" });
+  assert.equal(merged.status, 0);
+  assert.equal(merged.stdout, 'extensions:\n  - "/x"\n');
+  for (const bad of ["null", "not-json", JSON.stringify([1]), JSON.stringify({ a: 1 })]) {
+    const out = spawnSync(process.execPath, [HELPER, "merge-config-extensions", join(root, "missing.yml"), bad], { encoding: "utf8" });
+    assert.notEqual(out.status, 0, bad);
+  }
 });
