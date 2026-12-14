@@ -74,7 +74,10 @@ unrelated questions.
 6. **Knowledge sink:** `none`, `wiki` or `docs`, with its path.
 7. **Agents:** Claude Code, oh-my-pi (`pi`), or both. Selecting oh-my-pi runs
    the install step below (marketplace skills, guard extension, agents from the
-   extension root); this skill installs it, it is not deferred.
+   extension root); this skill installs it, it is not deferred. Also ask where
+   oh-my-pi installs: **all projects** (user scope, global `extensions`) or
+   **this project only** (project scope; writes `.omp/config.yml` and
+   `.omp/plugins/`, leaves the global config untouched).
 8. **Reviewer strength:** minimum effort (default `high`), forbidden model
    patterns (default `["*-flash", "*haiku*", "fast"]`) and an ordered rank
    (default `["sonnet", "opus"]`).
@@ -142,22 +145,28 @@ Show, in this order:
    changed, show the exact destination (`git rev-parse --git-path
    hooks/pre-push`) and the full
    `node "${CLAUDE_PLUGIN_ROOT}/init/managed.mjs" pre-push-script` output.
-7. When Q7 selects oh-my-pi: read the global array from
-   `omp config list --scope global --json` (`.extensions.value`) and the project
-   layer from `omp config list --scope project --json` when `.omp/config.yml`
-   sets it, then run
+7. When Q7 selects oh-my-pi: read global extensions
+   (`omp config list --scope global --json`, `.extensions.value`) and the project
+   layer (`omp config list --scope project --json` when set). Run from the
+   project root (omp reads project settings only from the launch dir):
    `node "${CLAUDE_PLUGIN_ROOT}/init/omp.mjs" plan --plugin-root
-   "${CLAUDE_PLUGIN_ROOT}" --home "$HOME" --global '<global JSON>' --project
-   '<project JSON, omit when absent>'`. Show: the source (git remote or plugin
-   root); `omp plugin marketplace list` and `omp plugin list --json`; the
-   `marketplace add` only when missing and the `install` only when not
-   installed; the global extensions before/after; any stale Lockstep cache
-   entry it replaces (never the current one); and the v2 AGENTS block. On a
-   first install the cache does not exist yet, so state that the post-install
-   re-run below determines the exact `omp config set` value and get approval
-   for that sequence. If `projectOverride` is true, stop and show the exact
-   project `extensions` entry the owner must add; never change global config in
-   that case.
+   "${CLAUDE_PLUGIN_ROOT}" --home "$HOME" --scope user|project
+   --project-root "$PWD" --global '<global JSON>' --project '<project JSON>'
+   (omit --project when absent). Show: source; `omp plugin marketplace list` and
+   `omp plugin list --json`;
+   marketplace add only when missing; install only when the chosen scope has no
+   entry; v2 AGENTS block. A first install has no cache; show the post-install
+   re-run sequence instead of a path.
+   - User scope: global before/after; the stale Lockstep entry replaced. If
+     `projectOverride`, stop and show the project `extensions` entry; never
+     change global config.
+   - Project scope: the project install and `<installPath>/omp`; project config
+     path and full merged list via `merge-config-extensions .omp/config.yml
+     '<mergedProjectExtensions JSON>'` (defer when null); `.omp/plugins/`
+     ignore; no global write. Lists replace: repeat every non-Lockstep global
+     entry. The absolute cache path is machine-local: do not commit it; if
+     `.omp/config.yml` is tracked, stop and ask; otherwise add it to
+     `git rev-parse --git-path info/exclude` (never `.gitignore`).
 
 Then **stop**. The proposed next action is approving these writes.
 
@@ -179,17 +188,18 @@ In this order, showing the validator result after each config write:
    `hooks/pre-push` path and `chmod 755` it. If the status changed to `foreign`,
    stop and show the conflict instead.
 7. oh-my-pi (only when selected): run only the missing marketplace add and
-   install (`omp plugin install lockstep@lockstep-agentic --force`, or
-   `omp plugin upgrade lockstep@lockstep-agentic`, to update). Then re-run the
-   same `plan` command with the same layers. If the recomputed
-   `projectOverride` is true, stop before changing global config and show the
-   exact project `extensions` entry from the post-install `extensionDir`.
-   Otherwise run `omp config set extensions '<post-install mergedExtensions>'`,
-   then compare `omp config get extensions --json` (effective) with that merged
-   array and read `omp config list --scope project --json` for a shadowing
-   layer. This is a Bash command, not a Write; the guard does not prompt for
-   the omp config. Never remove unrelated extensions; on an upgrade only the
-   stale Lockstep cache entry is replaced.
+   install (`omp plugin install lockstep@lockstep-agentic --force`; upgrade to
+   update); add `--scope=project` in project mode, then re-run the same `plan`
+   command with the same layers.
+   - User: if `projectOverride`, stop; else `omp config set extensions
+     '<post-install mergedExtensions>'`, compare `omp config get extensions --json`, and
+     read the project layer. Never remove unrelated entries.
+   - Project: re-run `merge-config-extensions` with the post-install
+     `mergedProjectExtensions` and show it; add `.omp/plugins/` to `.gitignore`
+     (never `.omp/config.yml`; use `.git/info/exclude`) and Write the output
+     to `.omp/config.yml`.
+     Compare `omp config get extensions --json` and `omp config list --scope
+     global --json`; no `omp config set`. Replace only stale Lockstep entries.
 
 Re-read each written file, re-run both validators, and report the exact paths
 and the check results. Then give one new proposed next action.
@@ -218,8 +228,12 @@ never remove other imports or lines. Refuse when the markers are malformed.
 - Malformed or duplicate managed-block markers: stop and show the file. Never
   guess which block is yours.
 - Foreign pre-push hook: leave it alone and say so.
-- Project `.omp/config.yml` sets `extensions` and does not include this install:
-  stop and show the entry to add; never edit the project config.
+- User scope only: project `.omp/config.yml` sets `extensions` and does not
+  include this install. Stop and show the entry to add; never edit the project
+  config. Project scope merges a foreign `extensions` key instead.
+- `merge-config-extensions` rejects an unsupported `extensions` form (for
+  example a YAML flow array with unquoted values): stop and show the file; do
+  not rewrite it.
 - Missing `node` or the plugin root: stop and report; do not hand-write what the
   validators or helpers would have produced.
 - Bash or the helpers unavailable (a restricted `-p` or eval session): still

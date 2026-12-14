@@ -5,6 +5,8 @@
 //   node init/omp.mjs merge-extensions <current-json> <extension-dir>
 //   node init/omp.mjs plan [--plugin-root <dir>] [--home <dir>]
 //                              [--global <json>] [--project <json>]
+//                              [--scope user|project] [--project-root <dir>]
+//   node init/omp.mjs merge-config-extensions <config.yml> <json-array>
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +48,19 @@ export function installedCache(home) {
   return { dir: join(base, latest.name), version: latest.match[1] };
 }
 
+export function projectInstalledPlugin(projectRoot) {
+  const file = join(projectRoot, ".omp", "plugins", "installed_plugins.json");
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    const entries = data?.plugins?.["lockstep@lockstep-agentic"];
+    if (!Array.isArray(entries)) return null;
+    const project = entries.filter((entry) => entry && entry.enabled !== false && entry.scope === "project" && typeof entry.installPath === "string");
+    return project.length ? project[project.length - 1] : null;
+  } catch {
+    return null;
+  }
+}
+
 export function cacheSkillNames(cacheDir) {
   const dir = join(cacheDir, "skills");
   if (!existsSync(dir)) return [];
@@ -74,11 +89,60 @@ export function parseJsonArray(value) {
   }
 }
 
-export function plan({ pluginRoot, home, global, project }) {
+export function mergeConfigExtensions(text, extensions) {
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.length ? text.replace(/\r\n/g, "\n").split("\n") : [];
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const keyIndex = lines.findIndex((line) => /^extensions\s*:/.test(line));
+  const rendered = ["extensions:", ...extensions.map((value) => `  - ${JSON.stringify(value)}`)];
+  if (keyIndex === -1) {
+    lines.push(...rendered);
+  } else {
+    const inline = lines[keyIndex].replace(/^extensions\s*:/, "").trim();
+    let end = keyIndex + 1;
+    if (inline) {
+      if (!inline.startsWith("[") || !inline.endsWith("]")) {
+        throw new Error("extensions is not an inline JSON array or a block list");
+      }
+      JSON.parse(inline);
+    } else {
+      while (end < lines.length && (/^\s/.test(lines[end]) || lines[end].trim() === "")) end++;
+      for (const line of lines.slice(keyIndex + 1, end)) {
+        if (line.trim() && !/^\s+-\s+/.test(line)) throw new Error("extensions block has an unsupported entry");
+      }
+    }
+    lines.splice(keyIndex, end - keyIndex, ...rendered);
+  }
+  return lines.join(newline) + newline;
+}
+
+export function plan({ pluginRoot, home, global, project, scope = "user", projectRoot }) {
   const source = pluginSource(pluginRoot);
+  const globalList = parseJsonArray(global) ?? [];
+  if (scope === "project") {
+    if (!projectRoot) throw new Error("project scope needs projectRoot");
+    const installed = projectInstalledPlugin(projectRoot);
+    const installedDir = installed ? join(installed.installPath, "omp") : null;
+    const projectList = parseJsonArray(project);
+    const base = [...globalList.filter((value) => !isOurCacheEntry(value)), ...(projectList ?? [])];
+    const merged = installedDir ? mergeExtensions(base, installedDir) : null;
+    return {
+      mode: "project",
+      source,
+      cacheDir: installed ? installed.installPath : null,
+      version: installed ? installed.version : null,
+      extensionDir: installedDir,
+      skills: installed ? cacheSkillNames(installed.installPath) : [],
+      projectRoot,
+      projectConfigPath: join(projectRoot, ".omp", "config.yml"),
+      projectExtensions: projectList ?? null,
+      globalExtensions: globalList,
+      mergedProjectExtensions: merged,
+      removedExtensions: [...new Set([...globalList, ...(projectList ?? [])].filter((value) => isOurCacheEntry(value) && value !== installedDir))],
+    };
+  }
   const cache = installedCache(home);
   const extensionDir = cache ? join(cache.dir, "omp") : null;
-  const globalList = parseJsonArray(global) ?? [];
   const projectList = parseJsonArray(project);
   const current = extensionDir ? mergeExtensions(globalList, extensionDir) : globalList;
   const removed = globalList.filter((value) => isOurCacheEntry(value) && value !== extensionDir);
@@ -101,6 +165,7 @@ function main(argv) {
   const options = flags(rest);
   const home = options.home ?? homedir();
   const pluginRoot = options["plugin-root"] ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
+  const projectRoot = options["project-root"] ?? process.cwd();
   if (command === "source") {
     process.stdout.write(`${pluginSource(pluginRoot)}\n`);
     return 0;
@@ -122,8 +187,25 @@ function main(argv) {
       home,
       global: options.global,
       project: options.project,
+      scope: options.scope === "project" ? "project" : "user",
+      projectRoot,
     });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return 0;
+  }
+  if (command === "merge-config-extensions") {
+    const [file, json] = rest.filter((value) => !value.startsWith("--"));
+    const current = file && existsSync(file) ? readFileSync(file, "utf8") : "";
+    let list;
+    try {
+      list = JSON.parse(json);
+    } catch {
+      throw new Error("extensions must be a JSON array");
+    }
+    if (!Array.isArray(list) || !list.every((value) => typeof value === "string")) {
+      throw new Error("extensions must be a JSON array");
+    }
+    process.stdout.write(mergeConfigExtensions(current, list));
     return 0;
   }
   return 2;
