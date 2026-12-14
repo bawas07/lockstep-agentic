@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-13 (plugin 0.2.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
+State as of 2026-12-14 (plugin 0.3.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -17,8 +17,9 @@ deploys one issue at a time, and stops for explicit approval at every gate. It
 combines ideas from HDAE (gmkurtzer/hdae), vflow (dvictor357/vflow) and the
 owner's own way of working. DESIGN.md is the source of truth.
 
-The first deliverable is a **Claude Code plugin** in `plugins/lockstep/`.
-After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain Pi).
+Both runtimes ship from `plugins/lockstep/`: the **Claude Code plugin** and
+**oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain Pi; shipped
+in 0.3.0).
 
 ---
 
@@ -45,7 +46,10 @@ After that: **oh-my-pi (`omp`)** support (owner decision 2026-12-05; not plain P
 | #35 | Guard: deny secret `file://` URLs behind `$HOME`, `~`, encoding or slashes | #52 |
 | #54 | oh-my-pi Phase 0: extension root, skill lane and agent discovery spike | — |
 | #55 | Guard: oh-my-pi adapter with fail-closed tool mapping | #56 |
-| — | Docs: oh-my-pi is the next target; activation documented | #21 |
+| #57 | oh-my-pi guard residuals (quotes, split gating, runtime harness) | #61 |
+| #62 | oh-my-pi critic/reviewer agents and dual-runtime launch | #63 |
+| #64 | oh-my-pi install, activation and config | #65 |
+| — | Docs: oh-my-pi is the next target; activation documented (historical) | #21 |
 
 What exists in `plugins/lockstep/`:
 
@@ -77,7 +81,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (1387 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (1406 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---
@@ -87,14 +91,15 @@ runner + gate), `npm test`, `npm run eval`.
 | Issue | What | Tier | Notes |
 |---|---|---|---|
 | #6 | Local tracker adapter | T2 (reclassified) | Adapter + create/close-propose evals merged in #23; issue stays open. Close-approved (real `mv`) is deferred: the eval sandbox denies shell writes under `/tmp`, so a move cannot be tested there. Verify manually with `claude --plugin-dir ... -p`. |
-| #36, #37, #39 | Guard long tail (code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage now that #40 landed: categories remain, only the `downloads` default changed. |
+| #36, #37 | Guard long tail (code piped into an interpreter, deploy CLIs, local `npx`) | T2 | Re-triage now that #40 landed: categories remain, only the `downloads` default changed. |
 | #38 | Process: re-triage #17 and choose the next #13 dogfood issue | T1 | Do before picking #13 or #17. |
 | #41 | Reviewer re-runs the acceptance checks itself | T2 | Review process change. |
-| #13 | Dogfood and README | T2 | README and `tests/readme.test.mjs` are committed on `main`; the 0.2.0 docs refresh the Guard section. Dogfood evidence (full loop, resume after compaction) still missing; needs a new dogfood issue (#32 is superseded). |
+| #13 | Dogfood and README | T2 | README and `tests/readme.test.mjs` are committed on `main`; the 0.3.0 docs cover both runtimes. Dogfood evidence (full loop, resume after compaction) still missing; needs a new dogfood issue (#32 is superseded). |
 | #17 | Guard: remaining should-fix items from the #3 reviews | T2 | Long tail; keep false positives at zero |
 | #51 | Guard: `file://` residual escapes, `~user`, other tracked vars | T2 | Follow-up from #35; no proven read path. |
-| #57 | oh-my-pi guard residuals (quoted paths, glob literal gating, extension harness) | T2 | From #55; item 1 is pre-existing. |
-| omp Phase 2-4 | Agents, plan/review wiring, init/activation, docs | T2/T3 | Phase 1 merged (#56); Phase 0 evidence in #54; residuals in #57. |
+| #45 | Guard: installed-plugin writes ask instead of deny | T2 | Relates to omp-root integrity. |
+| #46 | `lockstep-verify`: align result words (passed, failed, partial, not run) | T1 | Docs audit follow-up. |
+| #47 | Smaller findings from the 0.1.4 docs audit | T1 | Each item small; one PR is fine. |
 
 Each issue on GitHub already has goal, scope, non-goals, acceptance checks and
 verification. Read the issue **and its comments** (decisions are recorded there).
@@ -169,7 +174,7 @@ comments and PR descriptions. Key ones:
   `LOCKSTEP_ROOT`; first use needs `lockstep-init`; `lockstep-init` adds the
   `AGENTS.md` block and `@AGENTS.md` in `CLAUDE.md`.
 - The guard is a best-effort safety net; long-tail gaps go to #17.
-- Claude Code first, then oh-my-pi.
+- Claude Code and oh-my-pi are both shipped (0.3.0); omp is the second runtime, not plain Pi.
 
 **Scope.** Do what the issue says. New ideas become proposed issues. Do not fix
 out-of-scope defects silently.
@@ -202,6 +207,9 @@ npm run eval -- --tag intake               # eval suite with the gate (costs mon
 npm run eval -- --tag activation --runs 1  # narrow, cheap check
 claude --plugin-dir plugins/lockstep plugin details lockstep   # components + token cost
 claude plugin validate --strict plugins/lockstep
+omp plugin marketplace add bawas07/lockstep-agentic   # omp lane (init owns these)
+omp plugin install lockstep@lockstep-agentic
+omp -e plugins/lockstep/omp --plugin-dir plugins/lockstep  # local omp dev
 ```
 
 - Tests live only in `tests/*.test.mjs`; never run bare `node --test` (it would
@@ -221,8 +229,9 @@ claude plugin validate --strict plugins/lockstep
 
 ## 7. Known pitfalls
 
-- A plugin skill does **not** load from its description alone; activation needs
-  the SessionStart hook or `/lockstep` (#19).
+- A plugin skill does **not** load from its description alone; Claude Code
+  activation needs the SessionStart hook or `/lockstep` (#19); oh-my-pi uses the
+  AGENTS.md block v2 (`/skill:lockstep`, `/skill:lockstep-resume`).
 - Hooks: PreToolUse `allow` skips the user's own prompts — the guard never
   outputs allow. A hook timeout lets the tool run. `ask` becomes a denial in
   `-p` mode. SessionStart cannot block.
@@ -231,8 +240,14 @@ claude plugin validate --strict plugins/lockstep
   runs, so use the gate, not `--threshold`.
 - `${CLAUDE_PROJECT_DIR}` is the launch folder; `input.cwd` follows the agent's
   `cd`.
-- oh-my-pi's extension API differs from Pi's; confirm it before porting the
-  guard (DESIGN §12).
+- oh-my-pi: the marketplace cache path is versioned, so re-run
+  `lockstep-init` after an upgrade; a project `.omp/config.yml` `extensions`
+  entry shadows the global one (init refuses); `-e <dir>` is the extension root
+  (`-e <file>` loads the module but registers no package root, so its skills and
+  agents are missing); `omp read skill://…` does not substitute the plugin
+  root (the session does); headless `-p` turns `ask` into a block, and
+  `confirm({timeout})` returns Yes on timeout, which the adapter blocks via
+  `onTimeout`.
 - `claude plugin eval` with any `Bash` grant runs commands in a sandbox whose
   write allowlist is the temp home but whose deny list includes `/tmp` (where the
   workspace lives), so shell writes and `mv` fail with a read-only filesystem;

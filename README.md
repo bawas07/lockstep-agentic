@@ -7,15 +7,16 @@ explicit yes at every gate. Approval is never standing — push, MR/PR, merge,
 tracker writes, deploy and publish each need their own yes; the push proposal
 lists the commits, files and remote.
 
-It ships as a Claude Code plugin in `plugins/lockstep/`; oh-my-pi support is the
-next target ([DESIGN.md](DESIGN.md) §12).
+It ships as a Claude Code plugin and an oh-my-pi install in
+`plugins/lockstep/` ([DESIGN.md](DESIGN.md) §12).
 
-**Status: pre-1.0** — the Claude Code loop is usable; see [Status](#status) for
+**Status: pre-1.0** — the Claude Code and oh-my-pi loops are usable; see [Status](#status) for
 the known gaps.
 
 ## Requirements
 
 - Claude Code 2.1.319 (the version the behaviour was verified on)
+- oh-my-pi 19.4.7 (the version the guard, agents and install were verified on)
 - Node.js 18 or later (the guard and helpers use only the standard library)
 - Git
 - `gh` for GitHub-tracked projects, `glab` for GitLab; neither is needed for a
@@ -36,6 +37,19 @@ Local development checkout (no marketplace):
 git clone https://github.com/bawas07/lockstep-agentic.git
 claude --plugin-dir /path/to/lockstep-agentic/plugins/lockstep
 ```
+
+For oh-my-pi, run `/skill:lockstep-init` (the omp form of the init skill below) and select oh-my-pi. After approval
+it adds the marketplace and installs the plugin for you; the equivalent commands
+are:
+
+```text
+omp plugin marketplace add bawas07/lockstep-agentic
+omp plugin install lockstep@lockstep-agentic
+```
+
+It then registers the guard extension in `~/.omp/agent/config.yml` and refuses
+when a project `.omp/config.yml` shadows `extensions`. Local development can use
+`omp -e <repo>/plugins/lockstep/omp --plugin-dir <repo>/plugins/lockstep`.
 
 ## Start a project
 
@@ -59,7 +73,7 @@ It covers:
 4. Delivery: base branch, branch pattern, PR style, merge style, pipeline gate.
 5. Deploy per component, or none.
 6. Knowledge sink: none, wiki or docs.
-7. Agents: Claude Code and/or oh-my-pi (oh-my-pi installs in its phase).
+7. Agents: Claude Code and/or oh-my-pi (install the Claude Code plugin first, as above; selecting oh-my-pi makes init install the marketplace, guard extension and agents).
 8. Reviewer strength: minimum effort, forbidden models, ranked models.
 
 It also asks the per-user guard preferences (`secrets.homeExempt`,
@@ -135,6 +149,12 @@ protected path (for example `curl -o .git/hooks/pre-push`); writes through the
 file tools, redirects and `cp` still ask. HTTP requests to the local machine (loopback URLs) get no
 decision from the HTTP rules.
 
+oh-my-pi uses the same rules through a tool-call extension
+(`plugins/lockstep/omp`): deny blocks, ask confirms (block on No, timeout or no
+UI), errors block, and subagent tool calls are guarded. Its installed-plugin
+integrity is a follow-up; the versioned cache path means re-running
+`lockstep-init` after an upgrade.
+
 It is **not a wall**. It reads command text, not the programs a command runs.
 Hooks are skipped by `claude --bare` / `--safe-mode`, a host that
 auto-answers permission prompts defeats `ask`, a hook timeout lets the tool run,
@@ -143,22 +163,29 @@ likes. See DESIGN §8.2 for the full limits.
 
 ## Activation
 
-Lockstep loads only in the folder Claude Code was started in when that folder
-has `.lockstep/` (or when `LOCKSTEP_ROOT` names a root containing it). A skill
-does not load from its description alone: `lockstep-init` is required, and its
-`AGENTS.md` block is the fallback for other agents. The SessionStart hook loads
-Lockstep in a new session and points it at `lockstep-resume` when `STATUS.md`
-exists; sessions that start by `resume`, `/clear`, compaction or fork always go
-through `lockstep-resume`.
+For Claude Code, Lockstep loads only in the folder it was started in when that
+folder has `.lockstep/` (or when `LOCKSTEP_ROOT` names a root containing it).
+The SessionStart hook loads Lockstep in a new session and points it at
+`lockstep-resume` when `STATUS.md` exists; sessions that start by `resume`,
+`/clear`, compaction or fork always go through `lockstep-resume`.
+
+For oh-my-pi, the managed `AGENTS.md` block v2 names the skill paths
+(`/skill:lockstep`, `/skill:lockstep-resume`) and the guard extension loads from
+the global `extensions` entry. A skill does not load from its description alone:
+`lockstep-init` is required in both runtimes.
 
 ## Status
 
-Pre-1.0. The Claude Code loop is usable. Known gaps:
+Pre-1.0. The Claude Code and oh-my-pi loops are usable. Known gaps:
 
 - The local tracker's close-move is unverified: it has no automated eval (the
   eval sandbox blocks shell writes under `/tmp`).
 - The guard has a documented long tail ([issue #17](https://github.com/bawas07/lockstep-agentic/issues/17)).
-- oh-my-pi support is the next phase, not shipped.
+- oh-my-pi: no omp activation eval or omp eval suite has run; installed-plugin
+  integrity for the omp roots is a follow-up; a project `.omp/config.yml`
+  `extensions` entry shadows the global one (init refuses and shows the entry);
+  the versioned cache path needs `lockstep-init` re-run after upgrades; the CLI
+  `omp read skill://…` does not substitute the plugin root (the session does).
 
 ## Development
 

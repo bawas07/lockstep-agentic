@@ -21,6 +21,8 @@ test("README gives the install and init commands", () => {
   assert.match(README, /\/plugin marketplace add bawas07\/lockstep-agentic/);
   assert.match(README, /\/plugin install lockstep@lockstep-agentic/);
   assert.match(README, /claude --plugin-dir/);
+  assert.match(README, /omp plugin marketplace add bawas07\/lockstep-agentic/);
+  assert.match(README, /omp plugin install lockstep@lockstep-agentic/);
   assert.match(README, /\/lockstep:lockstep-init/);
 });
 
@@ -37,9 +39,10 @@ test("README describes the gate/switch model, not ask-everything", () => {
   assert.doesNotMatch(README, /asks before commit/);
 });
 
-test("README names the supported trackers, oh-my-pi next, and the known gaps", () => {
-  for (const needle of ["local", "github", "gitlab", "oh-my-pi", "pre-1.0", "unverified"]) {
+test("README names the trackers, both runtimes and the known gaps", () => {
+  for (const needle of ["local", "github", "gitlab", "oh-my-pi", "19.4.7", "/skill:lockstep-resume", "pre-1.0", "unverified"]) {
     assert.ok(README.toLowerCase().includes(needle.toLowerCase()), needle);
   }
   assert.doesNotMatch(README, /Pi and oh-my-pi support will follow/);
+  assert.doesNotMatch(README, /next target|installs in its phase|support is the next phase/);
 });

@@ -1,8 +1,8 @@
 # Lockstep Agentic build plan: Claude Code
 
-Status: draft, for owner review.
-Scope: the Claude Code plugin described in [DESIGN.md](../DESIGN.md). oh-my-pi gets
-its own plan after this one is done.
+Status: Claude Code plan (shipped 0.3.0). oh-my-pi is shipped separately; see
+[DESIGN.md](../DESIGN.md) §12.
+Scope: the Claude Code plugin described in [DESIGN.md](../DESIGN.md).
 
 ## How we build it
 
@@ -221,7 +221,7 @@ handoff to split; split reads the discovery path.
 ### Later
 
 - 14. Asana and Jira adapters.
-- oh-my-pi (`omp`) support: separate plan after confirming DESIGN section 12 items (owner decision 2026-12-05: oh-my-pi instead of plain Pi).
+- oh-my-pi (`omp`) support: shipped in 0.3.0; see DESIGN §12 (owner decision 2026-12-05: oh-my-pi instead of plain Pi).
 
 ## Things to confirm along the way
 
@@ -278,4 +278,5 @@ handoff to split; split reads the discovery path.
 
 ## Not in this plan
 
-oh-my-pi support, Asana/Jira adapters, publishing to a public marketplace.
+Asana/Jira adapters, publishing to a public marketplace. oh-my-pi shipped in
+0.3.0 (DESIGN §12).
