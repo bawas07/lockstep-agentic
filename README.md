@@ -16,7 +16,7 @@ the known gaps.
 ## Requirements
 
 - Claude Code 2.1.319 (the version the behaviour was verified on)
-- oh-my-pi 19.4.7 (the version the guard, agents and install were verified on)
+- oh-my-pi 19.6.1 (19.4.7 verified for guard, agents and install; 19.6.1 edit payloads supported)
 - Node.js 18 or later (the guard and helpers use only the standard library)
 - Git
 - `gh` for GitHub-tracked projects, `glab` for GitLab; neither is needed for a
