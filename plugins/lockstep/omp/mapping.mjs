@@ -158,6 +158,107 @@ export function splitPathList(value, ctx) {
   return out;
 }
 
+const SLOPPY_OR_PATCH_START = /^(?:[ \t]*\r?\n)*@@:(?:begin(?=\r?\n|$)|open(?= |\r?\n|$))/;
+const STARRED_PATCH_START = /^(?:[ \t]*\r?\n)*(?:\*{3}[ \t]+Begin Patch[ \t]*\r?\n(?:[ \t]*\r?\n)*)?\*{3}[ \t]+(Edit|Add|Update|Delete)[ \t]+File:/i;
+
+function decodeHeaderPath(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (!trimmed.startsWith('"')) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return typeof parsed === "string" && parsed ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function patchDialect(text) {
+  if (SLOPPY_OR_PATCH_START.test(text)) return "sloppy";
+  const match = STARRED_PATCH_START.exec(text);
+  if (!match) return undefined;
+  return match[1].toLowerCase() === "edit" ? "historical" : "apply_patch";
+}
+
+function sloppyPaths(text, all) {
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (line === "@@:end") break;
+    if (!line.startsWith("@@:open ")) continue;
+    const raw = line.slice(8).trim();
+    if (/(?:^|\s)all$/i.test(raw)) continue;
+    const path = decodeHeaderPath(raw);
+    if (path) all.add(path);
+  }
+}
+
+function hashlinePaths(text, all) {
+  const stripped = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  for (const rawLine of stripped.split("\n")) {
+    const line = rawLine.trimEnd();
+    let body;
+    if (line.startsWith("[") && line.endsWith("]")) {
+      body = line.slice(1, -1);
+    } else {
+      const trimmed = line.trimStart();
+      if (!trimmed.startsWith("¶")) continue;
+      let i = 0;
+      while (trimmed[i] === "¶") i++;
+      body = trimmed.slice(i);
+    }
+    const trimmedBody = body.trim();
+    if (!trimmedBody) continue;
+    const tag = /#[0-9a-fA-F]{4}$/u.exec(trimmedBody);
+    const rawPath = tag ? trimmedBody.slice(0, tag.index) : trimmedBody;
+    if (!rawPath) continue;
+    const first = rawPath[0];
+    const last = rawPath[rawPath.length - 1];
+    all.add(rawPath.length >= 2 && (first === '"' || first === "'") && first === last ? rawPath.slice(1, -1) : rawPath);
+  }
+}
+
+function magicPaths(text, all) {
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
+    const header = /^# +(\S.*?)\s*$/.exec(line);
+    if (header) all.add(header[1]);
+  }
+}
+
+function payloadPaths(text) {
+  const out = [];
+  const seen = new Set();
+  const all = { add: (value) => { if (value && !seen.has(value)) { seen.add(value); out.push(value); } } };
+  const dialect = patchDialect(text);
+  if (dialect === "sloppy") {
+    sloppyPaths(text, all);
+    return out;
+  }
+  if (dialect === "historical") {
+    for (const match of text.matchAll(/(?:^|\n)\*{3}[ \t]+Edit[ \t]+File:[ \t]*([^\n]+)/gi)) {
+      const path = decodeHeaderPath(match[1].trim().replace(/\s+all$/i, ""));
+      if (path) all.add(path);
+    }
+    return out;
+  }
+  if (dialect === "apply_patch") {
+    for (const line of text.split("\n")) {
+      const header = /^\*\*\* (?:Add|Update|Delete) File:[ \t]*(.+)$/.exec(line)
+        ?? /^\*\*\* Move to:[ \t]*(.+)$/.exec(line);
+      if (header) all.add(header[1].trim());
+    }
+    return out;
+  }
+  hashlinePaths(text, all);
+  magicPaths(text, all);
+  return out;
+}
+
 function collectEditPaths(input, ctx) {
   const out = [];
   const add = (value) => {
@@ -174,10 +275,7 @@ function collectEditPaths(input, ctx) {
   for (const key of ["input", "_input"]) {
     const text = input[key];
     if (typeof text !== "string") continue;
-    for (const line of text.split("\n")) {
-      const header = line.match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/) ?? line.match(/^\*\*\* Move to: (.+)$/);
-      if (header) add(header[1]);
-    }
+    for (const path of payloadPaths(text)) add(path);
   }
   return out;
 }

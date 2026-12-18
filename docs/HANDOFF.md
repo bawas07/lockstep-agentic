@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-15 (plugin 0.4.0). Repository: `bawas07/lockstep-agentic` (public, MIT),
+State as of 2026-12-18 (plugin 0.4.1). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -82,7 +82,7 @@ What exists in `plugins/lockstep/`:
   `evals/tracker/` (3), `evals/state/` (5), `evals/plan/` (2), `evals/review/` (1),
   `evals/delivery/` (2), `evals/discussion/` (3), `evals/discover/` (3).
 
-Tests and tooling: `tests/*.test.mjs` (1412 tests), `scripts/eval.mjs` (eval
+Tests and tooling: `tests/*.test.mjs` (1413 tests), `scripts/eval.mjs` (eval
 runner + gate), `npm test`, `npm run eval`.
 
 ---

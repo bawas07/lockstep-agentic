@@ -898,8 +898,8 @@ Not built: the Asana and Jira tracker adapters (`trackers/{asana,jira}.md`).
 
 ## 12. oh-my-pi (`omp`) support
 
-Shipped in 0.3.0; project-scoped install added in 0.4.0. Behaviour verified on
-omp 19.4.7 (owner decision 2026-12-05:
+Shipped in 0.3.0; project-scoped install added in 0.4.0; omp 19.6 edit
+payload parsing added in 0.4.1. Behaviour verified on omp 19.4.7 (owner decision 2026-12-05:
 oh-my-pi, not plain Pi; the older Pi notes stay only as history — omp is a Pi
 fork and skills follow the Agent Skills spec).
 
@@ -918,9 +918,12 @@ fork and skills follow the Agent Skills spec).
 - **Guard.** `omp/extension.ts` + `runtime.mjs` map tool calls onto the shared
   `decide()` core (`mapping.mjs`): fail-closed mapping for bash/read/write/edit/
   ast_edit/grep/glob/find/lsp/MCP, path/glob fan-out, `file://` normalization,
-  `xdgConfigHome`, and unmapped tools asking. Deny blocks; ask confirms (block
-  on No, timeout or no UI); errors block. Subagent (`task`) calls re-enter the
-  guard, proven by a paid smoke.
+  `xdgConfigHome`, and unmapped tools asking. Edit payload paths are read from
+  `path`/`paths`/`edits` and the omp 19.6 text formats: sloppy (`@@:open`),
+  hashline (`[path#TAG]` and legacy `¶`), magic (`# path`) and apply_patch / historical
+  `*** ... File:` headers; a payload with no path still asks. Deny blocks; ask
+  confirms (block on No, timeout or no UI); errors block. Subagent (`task`) calls
+  re-enter the guard, proven by a paid smoke.
 - **Agents.** `omp/agents/lockstep-{critic,reviewer}.md` use read-only tools
   (`read/grep/glob/find`), `model: ["@slow"]` (resolved to
   `opencode-go/hy4:high`), `thinkingLevel: high`, `blocking: true`.
