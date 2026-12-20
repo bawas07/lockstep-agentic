@@ -4,7 +4,7 @@ For any agent (Claude Code, oh-my-pi, Codex, ...) continuing this project.
 Read this file, then [DESIGN.md](../DESIGN.md) and [BUILD-PLAN.md](BUILD-PLAN.md),
 before doing anything.
 
-State as of 2026-12-18 (plugin 0.4.1). Repository: `bawas07/lockstep-agentic` (public, MIT),
+State as of 2026-12-21 (plugin 0.4.1). Repository: `bawas07/lockstep-agentic` (public, MIT),
 local checkout `~/code/personal/lockstep-agentic`. Owner: bawas07 (Bayu).
 
 ---
@@ -50,6 +50,7 @@ in 0.3.0).
 | #62 | oh-my-pi critic/reviewer agents and dual-runtime launch | #63 |
 | #64 | oh-my-pi install, activation and config | #65 |
 | #68 | oh-my-pi project-scoped install (project `.omp/config.yml`, guard + agents from the project extension root) | #69 |
+| #71 | omp guard: parse 19.6 edit payload paths (sloppy, hashline, magic, apply_patch) | #72 |
 | — | Docs: oh-my-pi is the next target; activation documented (historical) | #21 |
 
 What exists in `plugins/lockstep/`:
