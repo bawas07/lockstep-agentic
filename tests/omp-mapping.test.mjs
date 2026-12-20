@@ -45,6 +45,34 @@ test("edit and ast_edit: every path shape is checked", () => {
   assert.equal(decision("ast_edit", {}), "ask");
 });
 
+test("edit payload paths: sloppy, hashline, magic and historical headers", () => {
+  const sloppy = (path) => `@@:open ${path}\n@@:find\nold\n@@:rep\nnew\n`;
+  assert.equal(decision("edit", { input: sloppy("src/a.ts") }), "allow");
+  assert.equal(decision("edit", { input: sloppy("/repo/src/a.ts") }), "allow");
+  assert.equal(decision("edit", { input: sloppy("/repo/.env") }), "deny");
+  assert.equal(decision("edit", { input: sloppy('"/home/u/.aws/credentials"') }), "deny");
+  assert.equal(decision("edit", { input: sloppy("all") }), "ask");
+  assert.equal(decision("edit", { input: `@@:open src/a.ts\n@@:end\n@@:open /repo/.env\n` }), "allow");
+  assert.equal(decision("edit", { input: `@@:open src/a.ts\n@@:open /repo/.env\n` }), "deny");
+
+  const hashline = (path) => `[${path}#A1B2]\n1:old\n`;
+  assert.equal(decision("edit", { input: hashline("src/a.ts") }), "allow");
+  assert.equal(decision("edit", { input: hashline("/repo/.env") }), "deny");
+  assert.equal(decision("edit", { input: hashline('"/repo/.env"') }), "deny");
+  assert.equal(decision("edit", { input: `¶/repo/.env#abcd\n` }), "deny");
+
+  assert.equal(decision("edit", { input: "# src/a.ts\n- rename x to y\n" }), "allow");
+  assert.equal(decision("edit", { input: "# /home/u/.ssh/config\n- change port\n" }), "deny");
+  assert.equal(decision("edit", { input: "```\n# /repo/.env\n```\n" }), "ask");
+  assert.equal(decision("edit", { path: "foo", input: "# /repo/.env\n- change port\n[foo#ABCD]\n" }), "deny");
+  assert.equal(decision("edit", { path: "foo", input: "# /repo/.env\n- change port\n¶foo#ABCD\n" }), "deny");
+
+  assert.equal(decision("edit", { input: "*** Begin Patch\n*** Update File: /home/u/.aws/credentials\n" }), "deny");
+  assert.equal(decision("edit", { input: '*** Begin Patch\n*** Add File: "x/.env\n+data\n*** End Patch\n' }), "deny");
+  assert.equal(decision("edit", { input: '*** Edit File: /repo/.env all\n' }), "deny");
+  assert.equal(decision("edit", { input: "nothing recognizable" }), "ask");
+});
+
 test("grep, glob and find check the search scope as a path and a glob", () => {
   assert.equal(decision("grep", { pattern: "PRIVATE", path: "/home/u/.ssh/*" }), "deny");
   assert.equal(decision("glob", { path: "/home/u/.ssh" }), "deny");
